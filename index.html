@@ -440,9 +440,10 @@ const S={
 const SYNCK=['seedv','cfg','elo','votes','notes','espn','tiers','hist','market','lhist','lineDone','order','po','xpros','vh','vc','game','unlocked'];
 const SYNC_API='https://jsonblob.com/api/jsonBlob';
 const SY={id:LS.get('syncId',null),changed:LS.get('syncChanged',0),seen:LS.get('syncSeen',0),state:'',ok:null,t:null,applying:false};
-(()=>{try{const q=new URLSearchParams(location.search).get('sync');if(q&&/^[\w-]{6,80}$/.test(q)&&q!==SY.id){SY.id=q;LS.set('syncId',q);SY.seen=0;LS.set('syncSeen',0);SY.changed=0;LS.set('syncChanged',0)}}catch(e){}})();
+(()=>{try{const q=new URLSearchParams(location.search).get('sync');if(q&&/^[\w-]{6,80}$/.test(q)&&q!==SY.id){SY.id=q;LS.set('syncId',q);SY.seen=0;LS.set('syncSeen',0);SY.changed=0;LS.set('syncChanged',0)}if(q)history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
 const SYNC_TRIG=['cfg','elo','votes','notes','espn','tiers','lineDone','order','po','xpros','vc','game'];
 {const _set=LS.set;LS.set=function(k,v){_set(k,v);if(SYNC_TRIG.includes(k)&&!SY.applying){SY.changed=Date.now();_set('syncChanged',SY.changed);syncSoon()}}}
+const cleanUrl=()=>location.pathname+location.hash;
 const syncLink=()=>SY.id?location.href.split(/[?#]/)[0]+'?sync='+SY.id:'';
 function syncSay(t,ok){SY.state=t;SY.ok=ok;const el=document.getElementById('syncst');if(el){el.textContent=t;el.className=ok===false?'dn':ok?'up':'dim'}const d=document.getElementById('syncdot');if(d)d.className='syncdot '+(ok===false?'bad':ok?'good':'')}
 function syncPayload(){const data={};for(const k of SYNCK)data[k]=LS.get(k,null);let s=JSON.stringify({app:'roundnets-rankings',v:1,savedAt:SY.changed||Date.now(),data});
@@ -467,16 +468,17 @@ async function syncCreate(){syncSay('Creating your link…',null);if(!SY.changed
   try{const r=await fetch(SYNC_API,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:syncPayload()});if(!r.ok)throw new Error(r.status);
     const loc=r.headers.get('Location')||r.headers.get('X-jsonblob-id')||r.headers.get('x-jsonblob')||'';const id=loc.split('/').pop();
     if(!/^[\w-]{6,80}$/.test(id))throw new Error('noid');SY.id=id;LS.set('syncId',id);SY.seen=SY.changed;LS.set('syncSeen',SY.changed);
-    try{history.replaceState(null,'',syncLink()+location.hash)}catch(e){}syncSay('Synced',true);render()}
+    try{history.replaceState(null,'',cleanUrl())}catch(e){}syncSay('Synced',true);render()}
   catch(e){syncSay(e.message==='noid'?'Saved, but the storage site did not return a link. Try again later, or use the backup file.':'Could not reach the storage site. Check your connection and try again.',false);render()}}
 function syncUse(text){const m=String(text||'').match(/sync=([\w-]{6,80})/)||String(text||'').trim().match(/^([\w-]{6,80})$/);if(!m){alertMsg('That is not a sync link.');return}
-  SY.id=m[1];LS.set('syncId',SY.id);SY.changed=0;LS.set('syncChanged',0);SY.seen=0;LS.set('syncSeen',0);try{history.replaceState(null,'',syncLink()+location.hash)}catch(e){}syncPull().then(()=>render())}
+  SY.id=m[1];LS.set('syncId',SY.id);SY.changed=0;LS.set('syncChanged',0);SY.seen=0;LS.set('syncSeen',0);try{history.replaceState(null,'',cleanUrl())}catch(e){}syncPull().then(()=>render())}
 function syncPanel(){const L=syncLink();return `<div class="panel" id="syncp"><h2>Sync across devices</h2>
-  ${SY.id?`<p class="dim">This device is synced to your personal link. Open it on your phone, laptop or any browser and your R³ votes, values, tiers, notes and settings come with you. Bookmark it or add it to your home screen. Anyone who has this link can see and change your rankings, so keep it to yourself.</p>
+  ${SY.id?`<p class="dim">This device is synced to your personal link. Open it on your phone, laptop or any browser and your R³ votes, values, tiers, notes and settings come with you. Bookmark it. On iPhone a home-screen app keeps its own storage, so paste the link into Settings there once. Anyone who has this link can see and change your rankings, so keep it to yourself.</p>
   <div class="row"><input id="synclink" readonly value="${esc(L)}" style="flex:1;min-width:220px" aria-label="Your sync link"><button id="synccopy">Copy link</button><button id="syncnow">Sync now</button></div>
   <p style="margin:8px 0 0">Status: <span id="syncst" class="${SY.ok===false?'dn':SY.ok?'up':'dim'}">${esc(SY.state||'Ready')}</span></p>
   <p class="dim" style="font-size:12.5px;margin-top:8px">The newest save wins. If you vote on two devices at the same time without a connection, the one saved last replaces the other. <button id="syncoff" style="min-height:28px;padding:0 10px;margin-left:6px">Stop syncing on this device</button></p>`
   :`<p class="dim">Right now your rankings only live in this browser. Make a personal link and they follow you to every device: open the link anywhere and your R³ votes, values, tiers, notes and settings load automatically.</p>
+  <p class="dim" style="font-size:12.5px"><b>Keep the link private.</b> It's stored on jsonblob.com, a free public service: anyone who has the link can see and change your rankings, and nothing here can lock it. Share the plain page address with friends, never your sync link. Keep a backup file too.</p>
   <div class="row"><button class="pri" id="syncmk">Create my sync link</button></div>
   <div class="row" style="margin-top:10px"><input id="syncpaste" placeholder="Already have a link? Paste it here" style="flex:1;min-width:220px" aria-label="Paste a sync link"><button id="syncuse">Use this link</button></div>
   ${SY.state?`<p class="dn" id="syncst">${esc(SY.state)}</p>`:''}`}</div>`}
@@ -1037,7 +1039,7 @@ function askUser(){return `<div class="msg" style="max-width:460px;margin:24px a
 function bindAskUser(){const f=$('#askf');if(!f)return;$('#asku').focus();f.onsubmit=e=>{e.preventDefault();const u=$('#asku').value.trim().replace(/^@/,'');if(!u)return;S.cfg.username=u;LS.set('cfg',S.cfg);S.error=null;loadAll(true)}}
 function errBox(){
   const e=S.error;let t;
-  if(e==='BLOCKED')t=`<b>This page can't reach Sleeper from where it's open.</b> Previews inside the Claude app, email apps and phone file viewers block internet access. Download the file and open it in Chrome, Safari or Edge on your computer (double-click it, or drag it into a browser window). The address bar should start with <b>file://</b>.`;
+  if(e==='BLOCKED')t=`<b>Couldn't reach Sleeper.</b> Check your connection and hit Refresh data. Some in-app browsers and previews (email apps, the Claude app) block internet access; open the page in Safari or Chrome instead.`;
   else if(e==='NOUSER')t=`<b>Sleeper has no account with the username "${esc(S.cfg.username)}".</b> Your username is the @handle on your Sleeper profile, which can differ from your team or display name. Fix it in <a href="#settings">Settings</a>.`;
   else t=`<b>Couldn't load from Sleeper:</b> ${esc(e)}`;
   return `<div class="msg" style="border-color:var(--bad)">${t}${S.stale?' <span class="dim">Showing your last saved data meanwhile.</span>':''} <button id="diag" style="margin-left:8px">Run a connection test</button><div id="diagout"></div></div>`}
