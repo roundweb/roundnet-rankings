@@ -1365,7 +1365,8 @@ function teamBlock(l,t,flat){const {qb,sc}=l.fmt;const pr=prod(sc);const R=ranke
   <p class="dim" style="font-size:12px">Drop candidate = F grade where it counts (${l.kind==='Redraft'?'this season':'outside your top 400 and not scoring'}). Overlap = top-200 dynasty value and a top-tier scorer this season. % of team = share of the top-${(l.fmt.starters||9)+5} value.</p></div>${flat?'</div>':'</details>'}`}
 
 /* ---------- R³OI: expected money back from every buy-in ----------
-   Pot = buy-in × teams (or your own pot). Payouts split the pot (default 60/25/15 for 1st/2nd/3rd, editable per league).
+   Pot = buy-in × teams (or your own pot), or the payout total when payouts are typed in dollars. One number per paid place
+   (default 60/25/15 % for 1st/2nd/3rd, editable per league).
    This season: decided finishes are locked in; alive teams use this week's win chance, then team strength for later rounds;
    before the playoffs, title odds come from team strength. Next season (dynasty/keeper): title odds from the 1-year outlook. */
 const PAYDEF=[60,25,15];
@@ -1386,8 +1387,13 @@ let _r3n=0;const R3CUBE=(sz=92,anim=true)=>{const P='e'+(++_r3n);return `<svg cl
 <text transform="matrix(32 -18.5 0 37 50 51)" x=".5" y=".8" font-size=".78" fill="#3a1203">R</text></g>
 <path d="M18 32.5 50 14 82 32.5" fill="none" stroke="#fff" stroke-width="1" stroke-opacity=".55"/><path d="M18 32.5 50 51 82 32.5M50 51v37" fill="none" stroke="#061009" stroke-width="1.1" stroke-opacity=".45"/></g>
 <ellipse cx="36" cy="22" rx="20" ry="9" fill="#fff" opacity=".07" transform="rotate(-25 36 22)"/></svg>`};
-function payOf(l){const n=S.notes[l.id]||{};const b=+n.buyin||0;const pct=String(n.pay||'').split(/[\/,\s]+/).filter(x=>x!=='').map(Number).filter(x=>x>=0&&!isNaN(x));const sp=pct.length?pct:PAYDEF;
-  const pot=+n.pot||b*(l.size||l.teams?.length||12);const sum=sp.reduce((a,x)=>a+x,0)||1;return {b,pot,sp,pay:sp.map(x=>pot*x/sum)}}
+/* Payout total: dollars per paid place, e.g. 800/400 = two payouts ($800 1st, $400 2nd), one number = winner takes it.
+   The pot is then their total. Numbers adding up to 100 or less still read as % of the pot (older saved splits like 70/30). */
+function payOf(l){const n=S.notes[l.id]||{};const b=+n.buyin||0;const nums=String(n.pay||'').replace(/\$/g,'').split(/[\/,\s]+/).filter(x=>x!=='').map(Number).filter(x=>x>=0&&!isNaN(x));
+  const tot=nums.reduce((a,x)=>a+x,0);if(nums.length&&tot>100)return {b,pot:tot,sp:nums,pay:nums.slice(),dollars:true};
+  const sp=nums.length?nums:PAYDEF;const pot=+n.pot||b*(l.size||l.teams?.length||12);const sum=sp.reduce((a,x)=>a+x,0)||1;return {b,pot,sp,pay:sp.map(x=>pot*x/sum)}}
+const placeName=k=>['1st','2nd','3rd'][k]||(k+1)+'th';
+const payLine=P=>P.pay.map((x,k)=>placeName(k)+' $'+fmt(x)).join(' · ');
 function finishOdds(l,str){const T=l.teams,n=T.length;const s=T.map(str);const mn=Math.min(...s),mx=Math.max(...s);const w=s.map(x=>Math.exp(5*((x-mn)/((mx-mn)||1))));const W=w.reduce((a,b)=>a+b,0);
   const i=T.indexOf(l.my);const p1=w[i]/W;const p2=Math.min(1-p1,p1*(1-p1)*1.6);const p3=Math.min(1-p1-p2,p1*(1-p1)*1.2);return [p1,p2,Math.max(0,p3)]}
 function seasonOdds(l){const pi=l.pi,m=l.my;if(!m)return {o:[0,0,0],why:'–'};const n=l.teams.length;const q=.5+.25*(((n-m.strRank)/(n-1||1))-.5);
@@ -1487,16 +1493,16 @@ function roiView(){const L=allLeagues().filter(l=>l.my&&!l.manual);const R=L.map
    <div class="kpi"><b>${live.length}</b><span>Still in play</span></div>
    ${(()=>{const np=R.filter(r=>S.notes[r.l.id]?.nyPaid);const owe=R.filter(r=>r.P.b&&!S.notes[r.l.id]?.nyPaid&&r.l.kind!=='Redraft');return `<div class="kpi"><b>$${fmt(np.reduce((a,r)=>a+r.P.b,0))}</b><span>Next year already paid, ${np.length} league${np.length===1?'':'s'}${owe.length?` · $${fmt(owe.reduce((a,r)=>a+r.P.b,0))} still to pay in ${owe.length}`:''}</span></div>`})()}
    ${nx.length?`<div class="kpi"><b class="${cls(ne-nb)}">${money(ne-nb)}</b><span>Next season expected profit · dynasty and keeper</span></div>`:''}</div>
-  <div class="panel"><div class="scroll"><table><tr>${th('name','League','')}${th('buy','Buy-in')}<th class="num">Pot</th><th>Payouts %</th><th>Status</th>${th('title','Title %')}${th('ev','Expected $')}${th('profit','Profit')}<th style="min-width:110px"></th>${th('next','Next season')}<th>Next yr paid</th></tr>
+  <div class="panel"><div class="scroll"><table><tr>${th('name','League','')}${th('buy','Buy-in')}<th class="num">Pot</th><th>Payout total</th><th>Status</th>${th('title','Title %')}${th('ev','Expected $')}${th('profit','Profit')}<th style="min-width:110px"></th>${th('next','Next season')}<th>Next yr paid</th></tr>
    ${R.map(r=>{const {l,P,so}=r;return `<tr class="${l.tank?'tankrow':''}"><td class="click" data-go="league-${l.id}" style="cursor:pointer"><b>${esc(l.name)}</b>${l.tank?' <span class="tanktag">Tank</span>':''}<br><span class="dim" style="font-size:12px">${esc(l.kind)} · ${l.size} teams</span></td>
-    <td class="num">${P.b?'$'+fmt(P.b):'<a href="#leagues" class="dim">add</a>'}</td><td class="num"><input class="mini" type="number" min="0" data-pot="${l.id}" value="${esc(S.notes[l.id]?.pot??'')}" placeholder="${fmt(P.b*(l.size||12))}" aria-label="Pot for ${esc(l.name)}" style="width:80px"></td>
-    <td><input class="mini" data-pay="${l.id}" value="${esc(S.notes[l.id]?.pay??'')}" placeholder="${PAYDEF.join('/')}" aria-label="Payout split for ${esc(l.name)}" style="width:92px"></td>
+    <td class="num">${P.b?'$'+fmt(P.b):'<a href="#leagues" class="dim">add</a>'}</td><td class="num">${P.dollars?`$${fmt(P.pot)}<br><span class="dim" style="font-size:11.5px">from payouts</span>`:`<input class="mini" type="number" min="0" data-pot="${l.id}" value="${esc(S.notes[l.id]?.pot??'')}" placeholder="${fmt(P.b*(l.size||12))}" aria-label="Pot for ${esc(l.name)}" style="width:80px">`}</td>
+    <td style="white-space:normal;min-width:110px"><input class="mini" data-pay="${l.id}" value="${esc(S.notes[l.id]?.pay??'')}" placeholder="${P.pay.map(x=>Math.round(x)).join('/')}" aria-label="Payouts in dollars for ${esc(l.name)}" style="width:110px"><br><span class="dim" style="font-size:11.5px">${payLine(P)}</span></td>
     <td style="font-size:13px;white-space:normal;min-width:120px">${esc(so.why)}${so.locked?' <span class="dim">· locked</span>':''}</td><td class="num">${fmt(100*so.o[0])}%</td><td class="num">$${fmt(r.ev)}</td>
     <td class="num"><b class="${cls(r.profit)}">${P.b?money(r.profit):'–'}</b></td>
     <td>${P.b?`<div class="pbar"><i class="${r.profit>=0?'pos':'neg'}" style="width:${50*Math.abs(r.profit)/mxP}%"></i></div>`:''}</td>
     <td class="num ${r.profitN==null?'dim':cls(r.profitN)}">${r.profitN==null?(l.kind==='Redraft'?'redraft':'–'):money(r.profitN)}</td>
     <td><label class="row" style="gap:6px;flex-wrap:nowrap"><input type="checkbox" data-nyp="${l.id}" ${S.notes[l.id]?.nyPaid?'checked':''} style="min-height:0;width:20px;height:20px" aria-label="Paid next year's buy-in for ${esc(l.name)}">${S.notes[l.id]?.nyPaid?'<span class="up" style="font-size:12px">Paid</span>':''}</label></td></tr>`}).join('')}</table></div>
-   <p class="dim" style="font-size:12.5px;margin:10px 0 0">Pot = buy-in × teams unless you type your own. Tick Next yr paid once you've paid next season's buy-in (often needed to trade future picks). Payouts % splits the pot 1st/2nd/3rd (type like 70/30 or 50/30/20; default 60/25/15). Alive teams: this week's win chance, then about a coin flip tilted by team strength for later rounds. Before the playoffs: title odds from team strength. Next season: from each roster's 1-year outlook (2-year for tank teams). Estimates, not guarantees.</p></div>`}
+   <p class="dim" style="font-size:12.5px;margin:10px 0 0">Pot = buy-in × teams unless you type your own. Tick Next yr paid once you've paid next season's buy-in (often needed to trade future picks). Payout total: type what each place gets in dollars, 1st/2nd/3rd, like 800/400 (two payouts) or 1200 (winner takes all); the pot becomes their total. Left blank it splits the pot 60/25/15. Alive teams: this week's win chance, then about a coin flip tilted by team strength for later rounds. Before the playoffs: title odds from team strength. Next season: from each roster's 1-year outlook (2-year for tank teams). Estimates, not guarantees.</p></div>`}
 /* at a glance: one row per league */
 let gl=LS.get('gl',{tab:'week',sort:'',dir:1,hideOut:false});
 function leaguesHub(){const L=allLeagues().filter(l=>l.my);const b=l=>+S.notes[l.id]?.buyin||0;const C=L.filter(l=>!cutOut(l));
