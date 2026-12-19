@@ -6,13 +6,15 @@ page). Hosted with GitHub Pages from `main`.
 
 Each visitor types their own Sleeper username. Rankings, settings and history are saved in that browser
 (localStorage, keys starting `fhq.`), so everyone who opens the page gets their own. Settings has a backup
-download and an optional sync link.
+download and an optional sync link (see below).
 
 ## Things to know
-- **Sync link:** stored on jsonblob.com, a free public service. Anyone with the link can read and change that
-  data. The page keeps `?sync=` out of the address bar so copying the page address never shares it.
+- **Sync link:** stored on a small Cloudflare Worker on Hayden's account (`https://widgets.hayden1234g.workers.dev/roundnet/blob`,
+  code in hayden1234g/widgets `relay/worker.js`), in place of jsonblob.com. Anyone with the link can read and change that data,
+  so keep it private. The page keeps `?sync=` out of the address bar so copying the page address never shares it.
+  Old jsonblob links still work: they become `jb<old id>` and the first device that opens one copies the data over.
   On iPhone, a home-screen app has its own storage: paste the sync link into Settings there once.
-- **After changing `index.html`**, bump `CACHE` in `sw.js` (roundnet-v1 -> v2) so installed copies drop the old one.
+- **After changing `index.html`**, bump `CACHE` in `sw.js` (e.g. roundnet-v2 -> v3) so installed copies drop the old one.
   (It fetches the network first anyway; the cache is only for offline.)
 
 ## Ideas for later

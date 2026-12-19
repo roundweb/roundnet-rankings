@@ -435,12 +435,16 @@ const S={
   log:[]
 };
 /* ---------- sync: your rankings follow your personal link to any device ----------
-   Saved data is kept as one JSON document on jsonblob.com under a random id. The link ?sync=<id> loads it on any
-   browser. Last save wins: the newer copy replaces the older one. */
+   Saved data is kept as one JSON document under a random id on the Roundnet sync server (a Cloudflare Worker:
+   hayden1234g/widgets, relay/worker.js, /roundnet/blob). The link ?sync=<id> loads it on any browser. Last save
+   wins: the newer copy replaces the older one. Links made before (jsonblob.com ids) become "jb<old id>": the first
+   device to open one copies the old jsonblob data over, if jsonblob still answers. */
 const SYNCK=['seedv','cfg','elo','votes','notes','espn','tiers','hist','market','lhist','lineDone','order','po','xpros','vh','vc','game','unlocked'];
-const SYNC_API='https://jsonblob.com/api/jsonBlob';
-const SY={id:LS.get('syncId',null),changed:LS.get('syncChanged',0),seen:LS.get('syncSeen',0),state:'',ok:null,t:null,applying:false};
-(()=>{try{const q=new URLSearchParams(location.search).get('sync');if(q&&/^[\w-]{6,80}$/.test(q)&&q!==SY.id){SY.id=q;LS.set('syncId',q);SY.seen=0;LS.set('syncSeen',0);SY.changed=0;LS.set('syncChanged',0)}if(q)history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
+const SYNC_API='https://widgets.hayden1234g.workers.dev/roundnet/blob';
+const OLD_SYNC_API='https://jsonblob.com/api/jsonBlob';
+const syncNorm=x=>!x||/^([0-9a-f]{32}|jb[\w-]+)$/.test(x)?x:'jb'+x;
+const SY={id:syncNorm(LS.get('syncId',null)),changed:LS.get('syncChanged',0),seen:LS.get('syncSeen',0),state:'',ok:null,t:null,applying:false};
+(()=>{try{const q=new URLSearchParams(location.search).get('sync');if(q&&/^[\w-]{6,80}$/.test(q)&&syncNorm(q)!==SY.id){SY.id=syncNorm(q);LS.set('syncId',SY.id);SY.seen=0;LS.set('syncSeen',0);SY.changed=0;LS.set('syncChanged',0)}if(q)history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
 const SYNC_TRIG=['cfg','elo','votes','notes','espn','tiers','lineDone','order','po','xpros','vc','game'];
 {const _set=LS.set;LS.set=function(k,v){_set(k,v);if(SYNC_TRIG.includes(k)&&!SY.applying){SY.changed=Date.now();_set('syncChanged',SY.changed);syncSoon()}}}
 const cleanUrl=()=>location.pathname+location.hash;
@@ -454,9 +458,16 @@ async function syncPush(){SY.t=null;if(!SY.id)return;const body=syncPayload();co
     SY.seen=at;LS.set('syncSeen',at);syncSay('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),true)}
   catch(e){syncSay('Could not save to your sync link. Will retry.',false);clearTimeout(SY.t);SY.t=setTimeout(syncPush,60000)}}
 async function syncPull(){if(!SY.id)return;let o;
-  try{const r=await fetch(SYNC_API+'/'+SY.id,{headers:{'Accept':'application/json'},cache:'no-store'});if(r.status===404){syncSay('This sync link was not found. Create a new one in Settings.',false);return}if(!r.ok)throw new Error(r.status);o=await r.json()}
+  try{const r=await fetch(SYNC_API+'/'+SY.id,{headers:{'Accept':'application/json'},cache:'no-store'});if(r.status===404){if(SY.id.startsWith('jb'))return syncLegacy();syncSay('This sync link was not found. Create a new one in Settings.',false);return}if(!r.ok)throw new Error(r.status);o=await r.json()}
   catch(e){syncSay('Could not reach your sync link. Using this device\'s copy.',false);return}
   if(!o||o.app!=='roundnets-rankings'||!o.data){if(SY.changed)syncPush();return}
+  syncApply(o)}
+async function syncLegacy(){syncSay('Moving your sync link to the new storage…',null);let o=null;
+  try{const r=await fetch(OLD_SYNC_API+'/'+SY.id.slice(2),{headers:{'Accept':'application/json'},cache:'no-store'});if(r.ok)o=await r.json()}catch(e){}
+  if(o&&o.app==='roundnets-rankings'&&o.data&&(o.savedAt||0)>(SY.changed||0))syncApply(o);
+  if(!SY.changed){SY.changed=Date.now();LS.set('syncChanged',SY.changed)}
+  await syncPush()}
+function syncApply(o){
   if((o.savedAt||0)>(SY.changed||0)){const oldUser=S.cfg.username;SY.applying=true;
     try{for(const k of SYNCK){const v=o.data[k];if(v==null)continue;LS.set(k,v);if(k in S)S[k]=v}}finally{SY.applying=false}
     if((o.data.seedv||1)<2){LS.set('seedv',1);try{migrateSeeds()}catch(e){}}
@@ -471,14 +482,14 @@ async function syncCreate(){syncSay('Creating your link…',null);if(!SY.changed
     try{history.replaceState(null,'',cleanUrl())}catch(e){}syncSay('Synced',true);render()}
   catch(e){syncSay(e.message==='noid'?'Saved, but the storage site did not return a link. Try again later, or use the backup file.':'Could not reach the storage site. Check your connection and try again.',false);render()}}
 function syncUse(text){const m=String(text||'').match(/sync=([\w-]{6,80})/)||String(text||'').trim().match(/^([\w-]{6,80})$/);if(!m){alertMsg('That is not a sync link.');return}
-  SY.id=m[1];LS.set('syncId',SY.id);SY.changed=0;LS.set('syncChanged',0);SY.seen=0;LS.set('syncSeen',0);try{history.replaceState(null,'',cleanUrl())}catch(e){}syncPull().then(()=>render())}
+  SY.id=syncNorm(m[1]);LS.set('syncId',SY.id);SY.changed=0;LS.set('syncChanged',0);SY.seen=0;LS.set('syncSeen',0);try{history.replaceState(null,'',cleanUrl())}catch(e){}syncPull().then(()=>render())}
 function syncPanel(){const L=syncLink();return `<div class="panel" id="syncp"><h2>Sync across devices</h2>
   ${SY.id?`<p class="dim">This device is synced to your personal link. Open it on your phone, laptop or any browser and your R³ votes, values, tiers, notes and settings come with you. Bookmark it. On iPhone a home-screen app keeps its own storage, so paste the link into Settings there once. Anyone who has this link can see and change your rankings, so keep it to yourself.</p>
   <div class="row"><input id="synclink" readonly value="${esc(L)}" style="flex:1;min-width:220px" aria-label="Your sync link"><button id="synccopy">Copy link</button><button id="syncnow">Sync now</button></div>
   <p style="margin:8px 0 0">Status: <span id="syncst" class="${SY.ok===false?'dn':SY.ok?'up':'dim'}">${esc(SY.state||'Ready')}</span></p>
   <p class="dim" style="font-size:12.5px;margin-top:8px">The newest save wins. If you vote on two devices at the same time without a connection, the one saved last replaces the other. <button id="syncoff" style="min-height:28px;padding:0 10px;margin-left:6px">Stop syncing on this device</button></p>`
   :`<p class="dim">Right now your rankings only live in this browser. Make a personal link and they follow you to every device: open the link anywhere and your R³ votes, values, tiers, notes and settings load automatically.</p>
-  <p class="dim" style="font-size:12.5px"><b>Keep the link private.</b> It's stored on jsonblob.com, a free public service: anyone who has the link can see and change your rankings, and nothing here can lock it. Share the plain page address with friends, never your sync link. Keep a backup file too.</p>
+  <p class="dim" style="font-size:12.5px"><b>Keep the link private.</b> Anyone who has the link can see and change your rankings. Share the plain page address with friends, never your sync link. Keep a backup file too.</p>
   <div class="row"><button class="pri" id="syncmk">Create my sync link</button></div>
   <div class="row" style="margin-top:10px"><input id="syncpaste" placeholder="Already have a link? Paste it here" style="flex:1;min-width:220px" aria-label="Paste a sync link"><button id="syncuse">Use this link</button></div>
   ${SY.state?`<p class="dn" id="syncst">${esc(SY.state)}</p>`:''}`}</div>`}
