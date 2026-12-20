@@ -1,6 +1,6 @@
 {
-  "name": "Roundnet Ranking Report",
-  "short_name": "Roundnet",
+  "name": "R3PORT · Roundnet Ranking Report",
+  "short_name": "R3PORT",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
