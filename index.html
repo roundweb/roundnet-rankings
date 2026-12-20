@@ -581,7 +581,7 @@ async function loadAll(force){
     if(S.week){status('Loading this week\'s projections…');try{const arr=await get(`https://api.sleeper.com/projections/nfl/${season}/${S.week}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE`);
       for(const r of arr||[])if(r?.player_id&&r.stats)S.proj[r.player_id]=r.stats}catch(e){try{S.proj=await get(`${SL}/projections/nfl/regular/${season}/${S.week}`)||{}}catch(e2){S.log.push('Projections unavailable')}}}
     if(!S.market.FantasyCalc||S.market.FantasyCalc.d!==localDate()){try{await loadFantasyCalc()}catch(e){S.log.push('FantasyCalc unavailable')}}
-    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}S._pulls=true;
+    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}loadWeekly().catch(()=>{});loadWeather().catch(()=>{});S._pulls=true;
   }catch(e){S.error=e.blocked?'BLOCKED':e.message;
     const sn=LS.get('snap',null);if(sn){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;S.user=sn.user;S.loadedAt=sn.ts;S.stale=true}
     if(!S.players){const c=LS.get('players',null);if(c){S.players=c.d;addExtras()}}
@@ -981,7 +981,7 @@ function bigChart(id,qb,sc,days){let ser=series(id,qb,sc);const t=new Date(local
   ${mk.length?'<p class="dim" style="font-size:12px;margin:4px 0 0">Dashed part = before your own tracking began, following the DynastyProcess market move. Solid = your own values.</p>':''}`}
 
 /* ---------- win odds ---------- */
-function projPts(id,L){const ov=S.po[S.season+'-'+S.week]?.[id];if(ov!=null&&ov!=='')return +ov;const st=S.proj[id];const p=S.players?.[id];if(!st||!p)return 0;const sc=L.fmt.sc;const b=sc==='STD'?st.pts_std:sc==='HALF'?st.pts_half_ppr:st.pts_ppr;return (b||0)+(p.p==='TE'&&sc==='TEP'?.5*(st.rec||0):p.p==='TE'&&sc==='STEP'?(st.rec||0):0)}
+/* projPts moved to the R³ projections section */
 const Phi=z=>{const t=1/(1+.3275911*Math.abs(z)/Math.SQRT2);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-z*z/2);return z>=0?(1+y)/2:(1-y)/2};
 // compares your current starters with the best lineup by projection; players who already played stay locked
 function lineupCheck(l){const m=l.match;if(!m||!(m.ms||[]).length||!l.my)return null;const slots=l.fmt.slots?.length?l.fmt.slots:defSlots(l.fmt);
@@ -1010,16 +1010,122 @@ function fixRow({l,c}){return `<div class="lfix"><span style="min-width:0"><a hr
   <span class="row" style="gap:6px;flex-wrap:nowrap;flex:none"><a class="sbtn" href="${sleeperLink(l)}" target="_blank" rel="noopener">Set in Sleeper</a><button class="sbtn" data-ldone="${l.id}" title="Mark set for this week">✓ Done</button><button class="sbtn" data-lign="${l.id}" title="Stop checking this league">Ignore</button></span></div>`}
 function fixLine(l,c){const fn=id=>esc(S.players[id]?.n||'');const sw=c.swaps.slice(0,2).map(x=>`Start <b>${fn(x.in)}</b> (${fmt(x.ip,1)} proj)${x.out?`, bench ${fn(x.out)} (${fmt(x.op,1)})`:''}`).join(' · ');
   return `${c.empty?`<b>${c.empty} empty slot${c.empty>1?'s':''}</b>${sw?', ':''}`:''}${sw}${c.gain>=.5?(c.tank?` <span class="dn">−${fmt(c.gain,1)} pts (tank)</span>`:` <span class="up">+${fmt(c.gain,1)} pts</span>`):''}`}
-function winOdds(L){const m=L.match;if(!m)return null;let pm=0,po=0,rm=0,ro=0;
-  for(const id of m.ms||[]){const a=m.pp?.[id]||0,pr=projPts(id,L);if(a>0)pm+=a;else{pm+=pr;rm+=pr}}
-  for(const id of m.os||[]){const a=m.pp?.[id]||0,pr=projPts(id,L);if(a>0)po+=a;else{po+=pr;ro+=pr}}
-  if(!(m.ms||[]).length){pm=m.me;po=m.opp}
-  const rem=rm+ro;const sd=Math.max(3,22*Math.sqrt(rem/((pm+po)||1)));const p=rem<1?(pm>po?1:pm<po?0:.5):Phi((pm-po)/sd);return {pm,po,p,live:m.me+m.opp>0}}
+/* ===================== R³ projections =====================
+   Each week, three numbers per player:
+   · Sleeper  = Sleeper's projection in this league's scoring
+   · R³ proj  = Sleeper blended with our own form projection (recent games, older weeks count less, pulled toward
+                the position average). The blend weight per position comes from a backtest on this season's past weeks:
+                whichever has missed by less gets more weight. Then a small tilt (max ±8%) where your R³ rankings
+                disagree with the market on a player you've ranked.
+   · WAS      = Weather Affected Score: R³ proj after the forecast wind and cold at kickoff.
+   Spread per player = his own misses against projection this season, pulled toward his position's normal swing;
+   boom-prone players get a wider upside. Position numbers and weather effects were measured from NFL games
+   2019–2025 (nflverse): see POSD and WXFX. Rain is shown but not applied: past rain data wasn't available to measure it. */
+const POSD={QB:{sd:.528,up:.573,dn:.482,boom:.156,bust:.163,hit:.391},RB:{sd:.606,up:.725,dn:.508,boom:.176,bust:.237,hit:.296},
+  WR:{sd:.627,up:.74,dn:.532,boom:.19,bust:.25,hit:.295},TE:{sd:.665,up:.813,dn:.542,boom:.182,bust:.269,hit:.286}};
+// change in points vs a calm, mild outdoor game (measured, shrunk for small samples; 20+ mph never milder than 15–19)
+const WXFX={QB:{w10:-.051,w15:-.081,w20:-.081,cold:-.057,frz:-.057},RB:{w10:0,w15:-.024,w20:-.024,cold:.018,frz:.018},
+  WR:{w10:-.053,w15:-.091,w20:-.091,cold:-.07,frz:-.07},TE:{w10:-.001,w15:-.036,w20:-.078,cold:-.011,frz:-.028}};
+// how much a player moves with his own team's passing game and with the game as a whole (measured correlations, 2021–2025)
+const LOAD={QB:{tp:.75,g:.38},RB:{tp:.055,g:.1},WR:{g:.23},TE:{g:.2}};
+const STADIUM={ARI:[33.528,-112.263,'roof'],ATL:[33.755,-84.401,'roof'],BAL:[39.278,-76.623],BUF:[42.774,-78.787],CAR:[35.226,-80.853],CHI:[41.862,-87.617],
+  CIN:[39.095,-84.516],CLE:[41.506,-81.7],DAL:[32.747,-97.095,'roof'],DEN:[39.744,-105.02],DET:[42.34,-83.046,'roof'],GB:[44.501,-88.062],HOU:[29.685,-95.411,'roof'],
+  IND:[39.76,-86.164,'roof'],JAX:[30.324,-81.637],KC:[39.049,-94.484],LV:[36.091,-115.183,'roof'],LAC:[33.954,-118.339,'roof'],LAR:[33.954,-118.339,'roof'],
+  MIA:[25.958,-80.239],MIN:[44.974,-93.258,'roof'],NE:[42.091,-71.264],NO:[29.951,-90.081,'roof'],NYG:[40.814,-74.075],NYJ:[40.814,-74.075],PHI:[39.901,-75.168],
+  PIT:[40.447,-80.016],SF:[37.403,-121.97],SEA:[47.595,-122.332],TB:[27.976,-82.503],TEN:[36.167,-86.771],WAS:[38.908,-76.865]};
+const WK={d:LS.get('wk2',null)};   // {season, s:{week:{pid:[ppr,half,std,rec]}}, p:{...same for projections}}
+const r1=x=>Math.round((x||0)*10)/10;
+async function loadWeekly(){const season=String(S.season||''),cur=+S.week||0;if(!season||cur<2)return;let d=WK.d&&WK.d.season===season?WK.d:{season,s:{},p:{}};let got=0;
+  for(let w=1;w<cur;w++){if(d.s[w]&&d.p[w])continue;
+    try{const q='?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE';
+      const [st,pr]=await Promise.all([get(`https://api.sleeper.com/stats/nfl/${season}/${w}${q}`),get(`https://api.sleeper.com/projections/nfl/${season}/${w}${q}`)]);
+      const pack=a=>{const o={};for(const r of a||[]){const s=r?.stats;if(!r?.player_id||!s)continue;const v=[r1(s.pts_ppr),r1(s.pts_half_ppr),r1(s.pts_std),r1(s.rec)];if(v[0]||v[2]||(s.gp||s.gms_active))o[r.player_id]=v.concat(s.gp||s.gms_active?1:0)}return o};
+      d.s[w]=pack(st);d.p[w]=pack(pr);got++}catch(e){break}}
+  WK.d=d;if(got){try{LS.set('wk2',d)}catch(e){}PM.v=null;render()}}
+// ---- model: backtest + player spreads (built once per data change) ----
+const PM={v:null};
+function projModel(){const d=WK.d;const key=d?Object.keys(d.s).length+':'+d.season:'none';if(PM.v&&PM.k===key)return PM.v;PM.k=key;
+  const pos=id=>S.players?.[id]?.p;const out={w:{QB:.25,RB:.25,WR:.25,TE:.25},acc:{},pl:{},form:{},n:0};if(!d){PM.v=out;return out}
+  const weeks=Object.keys(d.s).map(Number).sort((a,b)=>a-b);out.n=weeks.length;
+  const hist={};   // pid -> [{w,act,proj}]
+  for(const w of weeks){const S_=d.s[w],P_=d.p[w]||{};for(const id in P_){const pr=P_[id][0];const a=S_[id];if(!(pr>=3)||!a||!a[4])continue;(hist[id]=hist[id]||[]).push({w,act:a[0],proj:pr})}
+    for(const id in S_){if(P_[id])continue;const a=S_[id];if(a[4])(hist[id]=hist[id]||[]).push({w,act:a[0],proj:null})}}
+  const posAvg={};{const t={};for(const id in hist){const p=pos(id);if(!POSD[p])continue;for(const h of hist[id]){if(h.proj==null||h.proj<8)continue;(t[p]=t[p]||[]).push(h.act)}}for(const p in t)posAvg[p]=t[p].reduce((a,b)=>a+b,0)/t[p].length}
+  const formAt=(hs,w,p)=>{let sw=0,sx=0;for(const h of hs){if(h.w>=w)continue;const k=Math.pow(.85,w-h.w-1);sw+=k;sx+=k*h.act}const m0=posAvg[p]||10,k0=2;return sw?(sx+k0*m0)/(sw+k0):null};
+  const err={};
+  for(const id in hist){const p=pos(id);if(!POSD[p])continue;const hs=hist[id];
+    for(const h of hs){if(h.proj==null||h.w<4)continue;const f=formAt(hs,h.w,p);if(f==null)continue;const e=err[p]=err[p]||{s:0,o:0,b:0,n:0};e.s+=(h.act-h.proj)**2;e.o+=(h.act-f)**2;e.n++}
+    // spread from his misses against Sleeper's projection
+    const rs=hs.filter(h=>h.proj!=null&&h.proj>=5).map(h=>h.act/h.proj-1);const P=POSD[p],n=rs.length,k=6;
+    const sdp=n?Math.sqrt(rs.reduce((a,r)=>a+r*r,0)/n):P.sd;const sd=Math.sqrt((n*sdp*sdp+k*P.sd*P.sd)/(n+k));
+    const boom=(rs.filter(r=>r>=.5).length+k*P.boom)/(n+k),bust=(rs.filter(r=>r<=-.5).length+k*P.bust)/(n+k),hit=(rs.filter(r=>Math.abs(r)<=.25).length+k*P.hit)/(n+k);
+    const bAdj=Math.max(.75,Math.min(1.4,Math.sqrt(boom/P.boom)));
+    out.pl[id]={n,sd,up:sd*P.up/P.sd*bAdj,dn:sd*P.dn/P.sd,boom,bust,hit,games:hs.length,avg:hs.length?hs.reduce((a,h)=>a+h.act,0)/hs.length:0};
+    out.form[id]=formAt(hs,(+S.week||weeks[weeks.length-1]+1),p)}
+  for(const p in err){const e=err[p];if(e.n<30)continue;const ms=e.s/e.n,mo=e.o/e.n;const wo=Math.max(.1,Math.min(.7,ms/(ms+mo)));out.w[p]=wo;
+    // blend error with that weight, measured on the same weeks
+    out.acc[p]={n:e.n,sleeper:Math.sqrt(ms),ours:Math.sqrt(mo),wo}}
+  for(const id in hist){const p=pos(id);if(!out.acc[p])continue;const hs=hist[id];for(const h of hs){if(h.proj==null||h.w<4)continue;const f=formAt(hs,h.w,p);if(f==null)continue;const b=(1-out.w[p])*h.proj+out.w[p]*f;const a=out.acc[p];a.bs=(a.bs||0)+(h.act-b)**2;a.bn=(a.bn||0)+1}}
+  for(const p in out.acc){const a=out.acc[p];a.blend=a.bn?Math.sqrt(a.bs/a.bn):null}
+  PM.v=out;return out}
+function sleeperPts(id,L){const st=S.proj[id];const p=S.players?.[id];if(!st||!p)return 0;const sc=L.fmt.sc;const b=sc==='STD'?st.pts_std:sc==='HALF'?st.pts_half_ppr:st.pts_ppr;return (b||0)+(p.p==='TE'&&sc==='TEP'?.5*(st.rec||0):p.p==='TE'&&sc==='STEP'?(st.rec||0):0)}
+function rankTilt(id,L){const {qb,sc}=L.fmt;if(!touched(id,qb,sc))return 0;const m=mktBase(id,qb);if(!m)return 0;return Math.max(-.08,Math.min(.08,.5*(val(id,qb,sc)/m-1)))}
+function r3Proj(id,L){const s=sleeperPts(id,L);const p=S.players?.[id];if(!p||!POSD[p.p])return s;const M=projModel();const f=M.form[id],pl=M.pl[id];
+  let b=s;if(f!=null&&pl&&pl.games>=2&&s>0){const ppr=S.proj[id]?.pts_ppr||s;const fL=f*(ppr?s/ppr:1);const w=M.w[p.p]??.25;b=(1-w)*s+w*fL}
+  return b*(1+rankTilt(id,L))}
+function projPts(id,L){const ov=S.po[S.season+'-'+S.week]?.[id];if(ov!=null&&ov!=='')return +ov;return r3Proj(id,L)}
+// ---- weather ----
+const WXC={d:LS.get('wx',null)};
+function gameOf(team){for(const g of nflWeek())if(g[0]===team||g[1]===team)return g;return null}
+async function loadWeather(){const G=nflWeek();if(!G.length)return;const key=S.season+'-'+S.week;const old=WXC.d;if(old&&old.k===key&&Date.now()-old.t<3*3600e3)return;const out={k:key,t:Date.now(),g:{}};
+  await Promise.all(G.map(async([a,h,d,tm])=>{const st=STADIUM[h];if(!st)return;if(st[2]==='roof'){out.g[h]={roof:1};return}
+    try{const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${st[0]}&longitude=${st[1]}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m&wind_speed_unit=mph&temperature_unit=fahrenheit&timezone=America%2FNew_York&start_date=${d}&end_date=${d}`);
+      const j=await r.json();const hr=Math.min(23,Math.max(0,(+String(tm||'13:00').split(':')[0])+1));const ix=(j.hourly?.time||[]).findIndex(t=>t.endsWith(String(hr).padStart(2,'0')+':00'));if(ix<0)return;
+      out.g[h]={wind:j.hourly.wind_speed_10m[ix],temp:j.hourly.temperature_2m[ix],pop:j.hourly.precipitation_probability?.[ix],rain:j.hourly.precipitation[ix]}}catch(e){}}));
+  WXC.d=out;try{LS.set('wx',out)}catch(e){}render()}
+function wxFor(team){const g=gameOf(team);if(!g)return null;const w=WXC.d&&WXC.d.k===S.season+'-'+S.week?WXC.d.g[g[1]]:null;return w?{...w,home:g[1]}:null}
+function wxFactor(pos,w){if(!w||w.roof||!WXFX[pos])return 1;const X=WXFX[pos];let f=0;const wi=w.wind||0,t=w.temp??60;
+  f+=wi>=20?X.w20:wi>=15?X.w15:wi>=10?X.w10:0;f+=.5*(t<=32?X.frz:t<=45?X.cold:0);   // cold counted at half: cold games are often the windy ones too
+  return Math.max(.75,1+f)}
+function wasPts(id,L){const p=S.players?.[id];const pr=projPts(id,L);return pr*wxFactor(p?.p,wxFor(p?.t))}
+// this week's projection card for one player (used in the player panel)
+function projCard(id){const p=S.players?.[id];if(!p||!POSD[p.p]||!S.week)return '';
+  const L=S.leagues.find(l=>l.my&&(l.match?.ms||[]).includes(id))||S.leagues.find(l=>l.my&&l.my.players.includes(id))||{fmt:{sc:'PPR',qb:'SF'},id:'_'};
+  const sl=sleeperPts(id,L),r3=projPts(id,L),was=wasPts(id,L),sp=spreadOf(id),w=wxFor(p.t);if(!sl&&!r3)return '';
+  const lo=Math.max(0,was*(1-1.28*sp.dn)),hi=was*(1+1.28*sp.up);const tilt=rankTilt(id,L);const M=projModel();const pl=M.pl[id];
+  const box=(b,s,c='')=>`<div class="kpi" style="padding:10px"><b class="${c}" style="font-size:24px">${b}</b><span>${s}</span></div>`;
+  return `<h3 style="margin:18px 0 8px">Week ${S.week} projection${L.name?` <span class="dim" style="font-size:13px;font-weight:500">· ${esc(L.name)} scoring</span>`:''}</h3>
+   <div class="grid kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">${box(fmt(r3,1),'R³ projection','up')}${box(fmt(sl,1),'Sleeper')}${box(fmt(was,1),'WAS · '+(w?esc(wxLabel(w)):'no forecast yet'),was<r3-.05?'dn':'')}</div>
+   <div class="grid kpis" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px">${box(fmt(lo,1)+'–'+fmt(hi,1),'Floor to ceiling')}${box(fmt(100*sp.boom)+'%','Boom rate')}${box(fmt(100*sp.bust)+'%','Bust rate')}${box(fmt(100*sp.hit)+'%','Hit rate')}</div>
+   <p class="dim" style="font-size:12px;margin:6px 0 0">${pl?.n?`Built on ${pl.n} game${pl.n>1?'s':''} vs projection this season, pulled toward the ${p.p} norm.`:`Not enough games yet: ${p.p} norms.`}${tilt?` Your R³ ranking ${tilt>0?'raises':'lowers'} this ${fmt(Math.abs(100*tilt),1)}%.`:''} Boom = 50%+ over projection, bust = 50%+ under, hit = within 25%. Floor to ceiling = his 10th to 90th percentile week.</p>`}
+function wxLabel(w){if(!w)return '';if(w.roof)return 'Roof';const bits=[`${Math.round(w.wind||0)} mph`,`${Math.round(w.temp??0)}°`];if((w.pop||0)>=40||(w.rain||0)>.2)bits.push(`${Math.round(w.pop||0)}% rain`);return bits.join(' · ')}
+// ---- distribution + odds ----
+function spreadOf(id){const p=S.players?.[id];const P=POSD[p?.p]||POSD.WR;return projModel().pl[id]||{sd:P.sd,up:P.up,dn:P.dn,boom:P.boom,bust:P.bust,hit:P.hit,n:0}}
+function rng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return ((s>>>0)%1e9)/1e9}}
+function gauss(R){let u=0,v=0;while(!u)u=R();v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function targetShare(id){const st=S.stats?.[id];const p=S.players?.[id];if(!st||!p)return .12;let tot=0;for(const k in S.stats){if(S.players?.[k]?.t===p.t)tot+=S.stats[k].tgt||0}return tot?st.tgt/tot:.12}
+function loadOf(id){const p=S.players?.[id];if(!p)return {tp:0,g:0};const L0=LOAD[p.p]||{tp:0,g:.1};if(p.p==='WR'||p.p==='TE'){const sh=targetShare(id);const tp=p.p==='WR'?(sh>=.22?.38:sh>=.14?.315:.245):(sh>=.22?.44:sh>=.14?.28:.24);return {tp,g:L0.g}}return L0}
+const _odds={};
+function winOdds(L){const m=L.match;if(!m)return null;const ms=(m.ms||[]).filter(x=>x&&x!=='0'),os=(m.os||[]).filter(x=>x&&x!=='0');
+  if(!ms.length){return {pm:m.me,po:m.opp,p:m.me>m.opp?.6:m.me<m.opp?.4:.5,live:m.me+m.opp>0}}
+  const side=ids=>ids.map(id=>{const a=m.pp?.[id]||0;const p=S.players?.[id];if(a>0||!p)return {id,fix:a};const mu=wasPts(id,L);const sp=spreadOf(id);const w=wxFor(p.t);const wide=w&&!w.roof&&(w.wind||0)>=15?1.1:1;return {id,mu,up:sp.up*wide,dn:sp.dn*wide,t:p.t,ld:loadOf(id)}});
+  const A=side(ms),B=side(os);const pm=A.reduce((s,x)=>s+(x.fix??x.mu),0),po=B.reduce((s,x)=>s+(x.fix??x.mu),0);
+  const key=L.id+'|'+[...A,...B].map(x=>x.fix!=null?'f'+x.fix:Math.round(x.mu*10)).join(',');if(_odds[key])return _odds[key];
+  const live=A.concat(B).filter(x=>x.fix==null);let p;
+  if(!live.length)p=pm>po?1:pm<po?0:.5;
+  else{const R=rng([...key].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7));const N=4000;let win=0;const teams=[...new Set(live.map(x=>x.t))];const games=[...new Set(teams.map(t=>{const g=gameOf(t);return g?g[0]+'@'+g[1]:t}))];
+    const gk=t=>{const g=gameOf(t);return g?g[0]+'@'+g[1]:t};
+    for(let i=0;i<N;i++){const TP={},GG={};for(const t of teams)TP[t]=gauss(R);for(const g of games)GG[g]=gauss(R);
+      const draw=x=>{if(x.fix!=null)return x.fix;const tp=x.ld.tp||0,g=x.ld.g||0;const e=Math.sqrt(Math.max(.05,1-tp*tp-g*g));const z=tp*TP[x.t]+g*GG[gk(x.t)]+e*gauss(R);return Math.max(-2,x.mu*(1+z*(z>0?x.up:x.dn)))};
+      let a=0,b=0;for(const x of A)a+=draw(x);for(const x of B)b+=draw(x);if(a>b)win++;else if(a===b)win+=.5}
+    p=win/N}
+  return _odds[key]={pm,po,p,live:m.me+m.opp>0}}
+
 
 /* ---------- views ---------- */
-const VIEWS={root:'Root for',roi:'R³OI',board:'Rankings',traderoom:'Trade Room',rookies:'Rookie R³',power:'Power rankings',home:'Dashboard',glance:'At a glance',playoffs:'Playoffs',picks:'Picks',leagues:'Leagues',portfolio:'Portfolio',exposure:'Exposure',market:'Market',stocks:'Values',players:'Players',play:'Play R³',rank:'My rankings',trade:'Trade calculator',settings:'Settings'};
+const VIEWS={proj:'Projections',root:'Root for',roi:'R³OI',board:'Rankings',traderoom:'Trade Room',rookies:'Rookie R³',power:'Power rankings',home:'Dashboard',glance:'At a glance',playoffs:'Playoffs',picks:'Picks',leagues:'Leagues',portfolio:'Portfolio',exposure:'Exposure',market:'Market',stocks:'Values',players:'Players',play:'Play R³',rank:'My rankings',trade:'Trade calculator',settings:'Settings'};
 const PRIMARY=['home','power','root','play','board','traderoom','roi'];
-const GROUPS=[['Main',['home','power','root','play','board','traderoom','roi']],['My leagues',['leagues','picks']],['Players',['players','stocks']],['Trades',['trade']],['Setup',['settings']]];
+const GROUPS=[['Main',['home','power','root','play','board','traderoom','roi']],['My leagues',['leagues','picks']],['Players',['players','stocks','proj']],['Trades',['trade']],['Setup',['settings']]];
 // old pages that were merged: send their links to the page that has their content now
 const MERGED={glance:'leagues',portfolio:'leagues',rank:'board',exposure:'stocks',playoffs:'home'};
 function nav(){const v=view();const cur=v.startsWith('league-')?'leagues':v;
@@ -1040,7 +1146,7 @@ function render(){nav();_prodCache={};_bench=null;try{migrateSeeds()}catch(e){}
   if(!S.cfg.username.trim()&&v!=='settings'){$('#app').innerHTML=askUser();bindAskUser();return}
   if(!S.players&&v!=='settings'){$('#app').innerHTML=h+(S.error?'':`<div class="msg">No data yet. Check your username in <a href="#settings">Settings</a> and hit Refresh data.</div>`);return}
   if(v==='home'&&rankDue())h+=`<div class="msg" style="border-color:var(--acc);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span><b>Time to update your rankings.</b> ${S.game.last?'Last session '+esc(S.game.last)+'.':'You haven\'t played yet.'} ${inSeason()?'In season, play a round every week.':'In the offseason, every month or so.'}</span><a href="#play" style="background:var(--acc);color:#1a0d04;padding:9px 14px;border-radius:8px;text-decoration:none;font-weight:600">Play R³</a></div>`;
-  if(v==='home')h+=home();else if(v==='leagues')h+=leaguesHub();else if(v==='roi')h+=roiView();else if(v==='root')h+=rootView();else if(v.startsWith('league-'))h+=leagueView(v.slice(7));
+  if(v==='home')h+=home();else if(v==='leagues')h+=leaguesHub();else if(v==='roi')h+=roiView();else if(v==='root')h+=rootView();else if(v==='proj')h+=projView();else if(v.startsWith('league-'))h+=leagueView(v.slice(7));
   else if(v==='power')h+=powerAll();else if(v==='traderoom')h+=tradeGame();else if(v==='glance')h+=glanceView();else if(v==='playoffs')h+=playoffView();else if(v==='picks')h+=picksView();else if(v==='stocks')h+=exposureView()+'<div style="height:18px"></div>'+stocksView();else if(v==='play'||v==='rookies'){const r=v==='rookies';if(!!pg.rook!==r){pg.rook=r;gTrio=null}h+=playView()}else if(v==='market')h+=marketView();else if(v==='portfolio')h+=portfolioView();else if(v==='exposure')h+=exposureView();
   else if(v==='players')h+=playersView();else if(v==='board')h+=boardView();else if(v==='rank')h+=rankView();else if(v==='trade')h+=tradeView();else h+=settingsView();
   $('#app').innerHTML=h;bind[v.startsWith('league-')?'league':v==='rookies'?'play':v]?.();if(v==='stocks')bind.exposure?.();if(v==='leagues'){bind.glance?.();bind.portfolio?.()}try{if(S._pulls&&!document.querySelector('.unlock')){S._pulls=false;checkPulls()}if(!document.querySelector('.unlock'))checkUnlocks()}catch(e){}
@@ -1134,6 +1240,18 @@ return `<section class="war"><div class="whead"><div><span class="wkick">Playoff
        anyMoney?card(sp.vf,'sfor sval','Most money riding on',`$${fmt(sp.vf?.df||0)} at stake`):'',anyMoney?card(sp.va,'sag sval','Most money against you',`$${fmt(sp.va?.da||0)} at stake`):''].join('');
      return cards})()}</div>
    <a class="rootlink" href="#root"><span>Who to root for this week</span><b>${RL.fr.length} for · ${RL.ag.length} against →</b></a></section>`}
+function projView(){const M=projModel();const P=['QB','RB','WR','TE'];const G=nflWeek();
+  const acc=P.map(p=>{const a=M.acc[p];return `<tr><td><span class="pill ${p}">${p}</span></td>${a?`<td class="num">${fmt(a.sleeper,2)}</td><td class="num">${fmt(a.ours,2)}</td><td class="num"><b class="up">${a.blend!=null?fmt(a.blend,2):'–'}</b></td><td class="num">${fmt(100*(1-a.wo))}% / ${fmt(100*a.wo)}%</td><td class="num dim">${a.n}</td>`:'<td colspan="5" class="dim">Not enough games yet</td>'}</tr>`}).join('');
+  const wx=G.map(([a,hm,d,tm])=>{const w=WXC.d&&WXC.d.k===S.season+'-'+S.week?WXC.d.g[hm]:null;const f=P.map(p=>wxFactor(p,w));return `<tr><td>${esc(a)} @ ${esc(hm)}</td><td>${esc(kick(d,tm))}</td><td>${w?esc(wxLabel(w)):'<span class="dim">waiting on forecast</span>'}</td>${f.map(x=>`<td class="num ${x<.995?'dn':x>1.005?'up':'dim'}">${x===1?'–':(x>1?'+':'')+fmt(100*(x-1),1)+'%'}</td>`).join('')}</tr>`}).join('');
+  const fx=P.map(p=>{const X=WXFX[p];return `<tr><td><span class="pill ${p}">${p}</span></td>${['w10','w15','w20','cold','frz'].map(k=>`<td class="num ${X[k]<-.005?'dn':X[k]>.005?'up':'dim'}">${(X[k]>0?'+':'')+fmt(100*X[k],1)}%</td>`).join('')}</tr>`}).join('');
+  return `<div class="panel"><h2>R³ projections</h2><p class="dim" style="font-size:13.5px;margin:6px 0 0">Every player gets three numbers each week. <b>Sleeper</b> is Sleeper's projection. <b>R³</b> blends it with our own form projection (recent games, older weeks counting less), weighted by which one has missed by less this season, then tilts up to 8% where your rankings disagree with the market on players you've ranked. <b>WAS</b>, the weather affected score, takes R³ and applies the kickoff forecast. Win chances in the War Room come from 4,000 simulated games using each player's own boom and bust history.</p>
+   <div class="grid kpis" style="margin-top:12px"><div class="kpi"><b>${M.n}</b><span>past weeks of data this season</span></div><div class="kpi"><b>${Object.keys(M.pl).length}</b><span>players with a personal spread</span></div></div></div>
+  <div class="panel"><h3 style="margin:0 0 8px">Accuracy so far this season</h3><div class="scroll"><table><tr><th>Pos</th><th class="num">Sleeper miss</th><th class="num">Ours miss</th><th class="num">R³ blend miss</th><th class="num">Weight Sleeper / ours</th><th class="num">Games</th></tr>${acc}</table></div>
+   <p class="dim" style="font-size:12.5px;margin:8px 0 0">Miss = typical points off per player-week (root mean square), checked from week 4 on, using only games before each week for our side. Lower is better. The weights update every week as more games come in.</p></div>
+  <div class="panel"><h3 style="margin:0 0 8px">This week's weather</h3><div class="scroll"><table><tr><th>Game</th><th>Kickoff</th><th>Forecast</th>${P.map(p=>`<th class="num">${p}</th>`).join('')}</tr>${wx||'<tr><td colspan="7" class="dim">No schedule for this week.</td></tr>'}</table></div>
+   <p class="dim" style="font-size:12.5px;margin:8px 0 0">Forecast from Open-Meteo at kickoff; refreshes every 3 hours. Games under a roof get no change. Rain is shown but not counted yet: there wasn't past rain data to measure it from.</p></div>
+  <div class="panel"><h3 style="margin:0 0 8px">How weather has changed scoring</h3><div class="scroll"><table><tr><th>Pos</th><th class="num">Wind 10–14</th><th class="num">Wind 15–19</th><th class="num">Wind 20+</th><th class="num">Cold 33–45°</th><th class="num">Freezing</th></tr>${fx}</table></div>
+   <p class="dim" style="font-size:12.5px;margin:8px 0 0">Measured from every NFL game 2019–2025 (nflverse): each player's points in that game compared with his average in his other games, against calm, mild outdoor games. Small samples are pulled toward zero. Cold is counted at half in WAS, because cold games are often windy too.</p></div>`}
 function rootView(){const W=playoffMode()&&warLeagues().length?warLeagues():ordered(allLeagues().filter(l=>l.my&&!l.manual&&!isTank(l)&&l.match));
   const body=W.length?rootBox(W):'';
   return `<section class="war rootpage"><div class="whead"><div><span class="wkick">Week ${S.week||'–'} · ${W.length} game${W.length===1?'':'s'} you're in</span><h2>Root for</h2></div><div class="wsum">${playoffMode()?'Playoff leagues you\'re still alive in':'Every league you have a game in, except tanks'}</div></div>
@@ -1332,11 +1450,11 @@ function tankPanel(l){if(!isTank(l))return '';const t=tankIdeas(l);const row=o=>
   ${!t.drop.length&&!t.sell.length?'<p class="dim">No obvious players to move right now.</p>':''}
   <p class="dim" style="font-size:12px;margin:10px 0 0">Check your league's rules before benching starters on purpose. Some leagues don't allow it.</p></div>`}
 function matchPanel(l){const m=l.match;if(!m||!(m.ms||[]).length)return '';const o=winOdds(l);const wk=S.season+'-'+S.week;const ov=S.po[wk]||{};
-  const side=(ids,who)=>`<div class="side"><h3>${esc(who)}</h3><table>${ids.filter(id=>id&&id!=='0').map(id=>{const p=S.players[id];const a=m.pp?.[id]||0;const pr=projPts(id,l);return `<tr><td>${p?`<span class="pill ${p.p}">${p.p}</span> `+esc(p.n):esc(id)}</td><td class="num">${a?fmt(a,1):''}</td><td class="num"><input class="mini" type="number" step="0.1" data-po="${id}" value="${ov[id]??''}" placeholder="${fmt(pr,1)}" aria-label="Projection" style="width:80px"></td></tr>`}).join('')}</table></div>`;
+  const side=(ids,who)=>`<div class="side"><h3>${esc(who)}</h3><table>${ids.filter(id=>id&&id!=='0').map(id=>{const p=S.players[id];const a=m.pp?.[id]||0;const pr=projPts(id,l);const ws=wasPts(id,l);return `<tr class="click" data-p="${id}"><td>${p?`<span class="pill ${p.p}">${p.p}</span> `+esc(p.n):esc(id)}</td><td class="num">${a?fmt(a,1):''}</td><td class="num"><input class="mini" type="number" step="0.1" data-po="${id}" value="${ov[id]??''}" placeholder="${fmt(pr,1)}" aria-label="Projection" style="width:72px"></td><td class="num ${ws<pr-.05?'dn':'dim'}" title="Weather affected score">${a?'':fmt(ws,1)}</td></tr>`}).join('')}</table></div>`;
   const lc=lineupCheck(l);
   return `<div class="panel"><h2>Week ${S.week} matchup</h2>${lc&&!lc.ok?`<div class="lfix" style="margin-bottom:10px;border:1px solid var(--warn)"><span><b class="warn">Lineup check:</b> ${fixLine(l,lc)}</span><a class="sbtn" href="${sleeperLink(l)}" target="_blank" rel="noopener">Set in Sleeper</a></div>`:lc?'<p class="up" style="font-size:13px;margin:0 0 8px">✓ Your lineup is set to your best projection.</p>':''}${o?`<p>Projected <b>${fmt(o.pm,1)}</b> to <b>${fmt(o.po,1)}</b> · win chance <b class="${o.p>=.5?'up':'dn'}">${fmt(100*o.p)}%</b></p>`:''}
   <div class="grid trade">${side(m.ms,'You')}${side(m.os,m.oppName)}</div>
-  <p class="dim" style="font-size:13px">Columns: points so far, then the projection used (Sleeper's in grey). Type a number to override a player's projection for this week. It applies in every league he's in. Win chance = normal curve on the projected gap, with the spread shrinking as fewer points are left to play.</p></div>`}
+  <p class="dim" style="font-size:13px">Columns: points so far, the R³ projection (type a number to override it this week, in every league he's in), and WAS, the weather affected score. Win chance comes from 4,000 simulated games: each player swings by his own boom and bust history, quarterbacks move with their receivers, and players in the same NFL game move a little together. Tap a player for his full projection.</p></div>`}
 function powerPanel(l,chartOnly){const n=l.teams.length;const W=640,H=chartOnly?330:400,P=48;
   const red=l.kind==='Redraft';const xr=t=>red?t.pfRank:(t.futRank||t.fvRank);const yr=t=>t.nowRank||t.conRank;const X=t=>P+(W-2*P)*(n>1?(n-xr(t))/(n-1):.5),Y=t=>H-P-(H-2*P)*(n>1?(n-yr(t))/(n-1):.5);
   const dots=l.teams.map(t=>`<g><circle cx="${X(t)}" cy="${Y(t)}" r="${t.me?9:7}" fill="${t.strong?(t.me?'var(--acc)':'var(--turf2)'):'#131a17'}" stroke="${t.me?'var(--acc)':'var(--turf2)'}" stroke-width="2.5"/><text x="${X(t)+(X(t)>W-150?-12:12)}" y="${Y(t)+4}" text-anchor="${X(t)>W-150?'end':'start'}" font-size="12" fill="${t.me?'#fff':'#cfe3d6'}" font-weight="${t.me?700:400}">${esc(t.name.slice(0,16))}</text></g>`).join('');
@@ -2055,6 +2173,7 @@ async function openPlayer(id){
   grid+=`<div><b>Prod.</b></div>`+SCS.map(s=>{const q=prod(s)[id];return `<div>${q?.prk?G(pgrade(q.prk)):'–'}<br>${q?fmt(q.ppg,1):'–'} ppg</div>`}).join('')+'</div>';
   $('#drawer').innerHTML=`<div class="drawer" id="dbg"><div><div class="row" style="justify-content:space-between"><span class="row" style="gap:10px">${av(id,64)}<span class="pill ${p.p}">${p.p} · ${p.t}</span></span><button id="dclose">Close</button></div>
   <h1 style="margin:10px 0 4px">${esc(p.n)}</h1>${pBadge(id,null,null,true)}<div class="dim">Age ${p.a??'–'} · ${p.x??'–'} years in the league</div>
+  ${projCard(id)}
   <h3 style="margin:18px 0 8px">Value and grade by format</h3>${grid}
   <h3 style="margin:18px 0 8px">Edit value and baseline</h3>
   <div class="scroll"><table><tr><th>Format</th><th class="num">Value</th><th class="num">Baseline</th><th class="num">Change</th><th>Tier</th></tr>
