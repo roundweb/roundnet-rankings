@@ -246,6 +246,25 @@ tr.tankrow td{background:rgba(255,90,95,.07)}
 .wcard.hitme{animation:hitMe .9s ease-out}.wcard.hitop{animation:hitOp .9s ease-out}
 @keyframes hitMe{0%{box-shadow:0 0 0 2px #ffb347,0 0 40px rgba(255,160,60,.8)}100%{box-shadow:none}}@keyframes hitOp{0%{box-shadow:0 0 0 2px #8fb3d1,0 0 40px rgba(143,179,209,.7)}100%{box-shadow:none}}
 .wstrip{position:relative;display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 14px;font-size:13px;color:#d9c9c9}.wstrip b{font:700 18px 'Barlow Condensed',sans-serif;color:#fff}
+.tugtop{margin-top:14px}.tugtop h3{margin:0 0 6px}
+.tugw{margin:8px 0 4px}.tsides{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;margin-bottom:4px}
+.tfield{position:relative;height:74px;border-radius:14px;background:linear-gradient(90deg,#16a34a22,transparent 30%,transparent 70%,#ef444422);overflow:hidden}
+.tugw.big .tfield{height:104px}
+.tmid{position:absolute;left:50%;top:6px;bottom:6px;border-left:2px dashed #ffffff40}
+.texp{position:absolute;top:10px;bottom:10px;width:3px;margin-left:-1px;background:#ffffff55;border-radius:3px}
+.trope{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;transition:transform 1.4s cubic-bezier(.3,1.4,.5,1)}
+.trope::before{content:'';position:absolute;left:-20%;right:-20%;top:50%;height:4px;margin-top:-2px;background:repeating-linear-gradient(90deg,#c9a26b 0 6px,#8a6a3e 6px 9px);border-radius:3px}
+.tknot{position:relative;z-index:1;width:12px;height:18px;border-radius:4px;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+.tteam{position:relative;z-index:1;display:flex;align-items:center;gap:3px;width:32%;min-width:0;overflow:hidden;padding-block:6px}.tteam.l{justify-content:flex-end;padding-right:6px}.tteam.r{padding-left:6px}
+.tguy{position:relative;flex:none;border-radius:50%;overflow:visible;cursor:pointer}.tguy img,.tguy>span{width:100%!important;height:100%!important;border-radius:50%}
+.tguy.f{box-shadow:0 0 0 2px #22c55e}.tguy.a{box-shadow:0 0 0 2px #ef4444}.tguy:not(.sc){opacity:.8}
+.tguy em{position:absolute;bottom:-4px;right:-6px;font:700 10px/1 system-ui;font-style:normal;background:#000c;color:#fff;padding:2px 4px;border-radius:6px}
+.tmore{font-size:11px;color:#fff9}
+.tugw.live .tteam.l{animation:heaveL 1.6s ease-in-out infinite}.tugw.live .tteam.r{animation:heaveR 1.6s ease-in-out infinite}
+@keyframes heaveL{50%{transform:translateX(-4px) rotate(-2deg)}}@keyframes heaveR{50%{transform:translateX(4px) rotate(2deg)}}
+.game.glive{box-shadow:0 0 0 1px #ef444466,0 0 22px #ef444422}.livedot{display:inline-block;background:#ef4444;color:#fff;padding:1px 6px;border-radius:6px;font-size:10px;letter-spacing:.06em;animation:blink 1.2s infinite}@keyframes blink{50%{opacity:.35}}
+.gdet summary{cursor:pointer;font-size:12.5px;color:var(--dim,#9aa);margin-top:4px}.gsides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-top:6px}
+@media (prefers-reduced-motion:reduce){.trope{transition:none}.tugw.live .tteam,.livedot{animation:none}}
 .rootbox{position:relative;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px 18px;margin-top:16px;padding-top:14px;border-top:1px solid #ff3b3b33}
 .rootbox h3{margin:0 0 8px;font:800 18px 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase}.rootbox>div:first-child h3{color:#ffb347}.rootbox>div:nth-child(2) h3{color:#8fb3d1}
 .rchips{display:flex;flex-wrap:wrap;gap:6px}.rchip{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;background:#17191c;border:1px solid #2c3136;font-size:13px;cursor:pointer}
@@ -442,42 +461,63 @@ const S={
    hayden1234g/widgets, relay/worker.js, /roundnet/blob). The link ?sync=<id> loads it on any browser. Last save
    wins: the newer copy replaces the older one. Links made before (jsonblob.com ids) become "jb<old id>": the first
    device to open one copies the old jsonblob data over, if jsonblob still answers. */
-const SYNCK=['seedv','cfg','elo','votes','notes','espn','tiers','hist','market','lhist','lineDone','order','po','xpros','vh','vc','game','unlocked'];
+const SYNCK=['seedv','cfg','elo','eloT','votes','notes','espn','tiers','hist','market','lhist','lineDone','order','po','xpros','vh','vc','game','unlocked'];
 const SYNC_API='https://widgets.hayden1234g.workers.dev/roundnet/blob';
 const OLD_SYNC_API='https://jsonblob.com/api/jsonBlob';
 const syncNorm=x=>!x||/^([0-9a-f]{32}|jb[\w-]+)$/.test(x)?x:'jb'+x;
 const SY={id:syncNorm(LS.get('syncId',null)),changed:LS.get('syncChanged',0),seen:LS.get('syncSeen',0),state:'',ok:null,t:null,applying:false};
 (()=>{try{const q=new URLSearchParams(location.search).get('sync');if(q&&/^[\w-]{6,80}$/.test(q)&&syncNorm(q)!==SY.id){SY.id=syncNorm(q);LS.set('syncId',SY.id);SY.seen=0;LS.set('syncSeen',0);SY.changed=0;LS.set('syncChanged',0)}if(q)history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
-const SYNC_TRIG=['cfg','elo','votes','notes','espn','tiers','lineDone','order','po','xpros','vc','game'];
-{const _set=LS.set;LS.set=function(k,v){_set(k,v);if(SYNC_TRIG.includes(k)&&!SY.applying){SY.changed=Date.now();_set('syncChanged',SY.changed);syncSoon()}}}
+const SYNC_TRIG=['cfg','elo','eloT','votes','notes','espn','tiers','lineDone','order','po','xpros','vc','game'];
+S.eloT=LS.get('eloT',{});SY.kt=LS.get('syncKT',{});
+{const _set=LS.set;LS.set=function(k,v){_set(k,v);if(k==='elo'&&!SY.applying)_set('eloT',S.eloT);if(SYNC_TRIG.includes(k)&&!SY.applying){SY.changed=Date.now();_set('syncChanged',SY.changed);SY.kt[k]=SY.changed;if(k==='elo')SY.kt.eloT=SY.changed;_set('syncKT',SY.kt);syncSoon()}}}
 const cleanUrl=()=>location.pathname+location.hash;
 const syncLink=()=>SY.id?location.href.split(/[?#]/)[0]+'?sync='+SY.id:'';
 function syncSay(t,ok){SY.state=t;SY.ok=ok;const el=document.getElementById('syncst');if(el){el.textContent=t;el.className=ok===false?'dn':ok?'up':'dim'}const d=document.getElementById('syncdot');if(d)d.className='syncdot '+(ok===false?'bad':ok?'good':'')}
-function syncPayload(){const data={};for(const k of SYNCK)data[k]=LS.get(k,null);let s=JSON.stringify({app:'roundnets-rankings',v:1,savedAt:SY.changed||Date.now(),data});
-  if(s.length>900000){data.hist=null;data.lhist=null;s=JSON.stringify({app:'roundnets-rankings',v:1,savedAt:SY.changed||Date.now(),data})}return s}
+/* Sync merges instead of replacing. Each saved setting carries the time it last changed on any device, and the
+   newer one wins setting by setting. Your R³ values are merged player by player (the newest vote for each player
+   wins), and play stats (total trios, best day, days played) keep the highest of the two copies, so a phone or an
+   old tab that hasn't caught up can never wipe out work done elsewhere. */
+function syncDoc(){const data={};for(const k of SYNCK)data[k]=LS.get(k,null);return {app:'roundnets-rankings',v:2,savedAt:SY.changed||Date.now(),kt:{...SY.kt},data}}
+function syncPayload(){const d=syncDoc();let s=JSON.stringify(d);if(s.length>900000){d.data.hist=null;d.data.lhist=null;s=JSON.stringify(d)}return s}
+function syncMerge(L,R){const out={app:'roundnets-rankings',v:2,savedAt:Math.max(L.savedAt||0,R.savedAt||0),kt:{},data:{}};
+  const t=(D,k)=>(D.kt&&D.kt[k])||(D.v===2?0:(D.savedAt||0));
+  const objU=(a,b,bNewer)=>{const o={...(bNewer?a:b),...(bNewer?b:a)};return o};
+  for(const k of SYNCK){const a=L.data?.[k],b=R.data?.[k];const ta=t(L,k),tb=t(R,k);out.kt[k]=Math.max(ta,tb);
+    if(a==null||b==null){out.data[k]=a??b;continue}
+    if(k==='elo'||k==='eloT')continue;
+    if(k==='game'){const days=[...new Set([...(a.days||[]),...(b.days||[])])].sort().slice(-400);const bd={...(a.byDay||{})};for(const d in b.byDay||{})bd[d]=Math.max(bd[d]||0,b.byDay[d]);
+      out.data.game={...(tb>ta?{...a,...b}:{...b,...a}),total:Math.max(a.total||0,b.total||0),best:Math.max(a.best||0,b.best||0,...Object.values(bd)),days,byDay:bd,last:[a.last||'',b.last||''].sort().pop()||undefined};continue}
+    if(k==='votes'){out.data[k]=Math.max(+a||0,+b||0);continue}
+    if(k==='vc'&&typeof a==='object'){const o={...a};for(const i in b)o[i]=typeof b[i]==='number'&&typeof o[i]==='number'?Math.max(o[i],b[i]):(tb>ta?b[i]:o[i]??b[i]);out.data[k]=o;continue}
+    if((k==='notes'||k==='tiers'||k==='hist'||k==='lhist')&&typeof a==='object'&&!Array.isArray(a)){out.data[k]=objU(a,b,tb>ta);continue}
+    out.data[k]=tb>ta?b:a}
+  // R³ values: player by player, newest vote wins
+  const eA=L.data?.elo||{},eB=R.data?.elo||{},sA=L.data?.eloT||{},sB=R.data?.eloT||{};const bNew=t(R,'elo')>t(L,'elo');const E={},T={};
+  for(const f of new Set([...Object.keys(eA),...Object.keys(eB)])){const x=eA[f]||{},y=eB[f]||{},xs=sA[f]||{},ys=sB[f]||{};E[f]={};T[f]={};
+    for(const id of new Set([...Object.keys(x),...Object.keys(y)])){const tx=xs[id]||0,ty=ys[id]||0;let useB=!(id in x)?true:!(id in y)?false:ty!==tx?ty>tx:bNew;E[f][id]=useB?y[id]:x[id];const tt=Math.max(tx,ty);if(tt)T[f][id]=tt}}
+  out.data.elo=E;out.data.eloT=T;return out}
+let _syncBusy=null;
+async function syncRound(){if(!SY.id)return;if(_syncBusy)return _syncBusy;_syncBusy=(async()=>{try{
+  let R=null;try{const r=await fetch(SYNC_API+'/'+SY.id,{headers:{'Accept':'application/json'},cache:'no-store'});if(r.status===404){if(SY.id.startsWith('jb')){await syncLegacy();return}syncSay('This sync link was not found. Create a new one in Settings.',false);return}if(!r.ok)throw new Error(r.status);R=await r.json()}
+  catch(e){syncSay('Could not reach your sync link. Using this device\'s copy. Will retry.',false);clearTimeout(SY.t);SY.t=setTimeout(syncPush,60000);return}
+  const Lc=syncDoc();const M=R&&R.app==='roundnets-rankings'&&R.data?syncMerge(Lc,R):Lc;
+  if(JSON.stringify(M.data)!==JSON.stringify(Lc.data))syncApply(M);
+  if(!R||JSON.stringify(M.data)!==JSON.stringify(R.data)){SY.changed=Math.max(SY.changed||0,M.savedAt);let body=JSON.stringify({...M,savedAt:SY.changed});if(body.length>900000){M.data.hist=null;M.data.lhist=null;body=JSON.stringify({...M,savedAt:SY.changed})}
+    const r=await fetch(SYNC_API+'/'+SY.id,{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body});if(!r.ok)throw new Error(r.status)}
+  SY.seen=SY.changed;LS.set('syncSeen',SY.seen);syncSay('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),true)}
+  catch(e){syncSay('Could not save to your sync link. Will retry.',false);clearTimeout(SY.t);SY.t=setTimeout(syncPush,60000)}finally{_syncBusy=null}})();return _syncBusy}
 function syncSoon(){if(!SY.id)return;clearTimeout(SY.t);syncSay('Saving…',null);SY.t=setTimeout(syncPush,2500)}
-async function syncPush(){SY.t=null;if(!SY.id)return;const body=syncPayload();const at=JSON.parse(body).savedAt;
-  try{const r=await fetch(SYNC_API+'/'+SY.id,{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body});if(!r.ok)throw new Error(r.status);
-    SY.seen=at;LS.set('syncSeen',at);syncSay('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),true)}
-  catch(e){syncSay('Could not save to your sync link. Will retry.',false);clearTimeout(SY.t);SY.t=setTimeout(syncPush,60000)}}
-async function syncPull(){if(!SY.id)return;let o;
-  try{const r=await fetch(SYNC_API+'/'+SY.id,{headers:{'Accept':'application/json'},cache:'no-store'});if(r.status===404){if(SY.id.startsWith('jb'))return syncLegacy();syncSay('This sync link was not found. Create a new one in Settings.',false);return}if(!r.ok)throw new Error(r.status);o=await r.json()}
-  catch(e){syncSay('Could not reach your sync link. Using this device\'s copy.',false);return}
-  if(!o||o.app!=='roundnets-rankings'||!o.data){if(SY.changed)syncPush();return}
-  syncApply(o)}
+async function syncPush(){SY.t=null;return syncRound()}
+async function syncPull(){return syncRound()}
 async function syncLegacy(){syncSay('Moving your sync link to the new storage…',null);let o=null;
   try{const r=await fetch(OLD_SYNC_API+'/'+SY.id.slice(2),{headers:{'Accept':'application/json'},cache:'no-store'});if(r.ok)o=await r.json()}catch(e){}
-  if(o&&o.app==='roundnets-rankings'&&o.data&&(o.savedAt||0)>(SY.changed||0))syncApply(o);
+  if(o&&o.app==='roundnets-rankings'&&o.data)syncApply(syncMerge(syncDoc(),o));
   if(!SY.changed){SY.changed=Date.now();LS.set('syncChanged',SY.changed)}
-  await syncPush()}
-function syncApply(o){
-  if((o.savedAt||0)>(SY.changed||0)){const oldUser=S.cfg.username;SY.applying=true;
-    try{for(const k of SYNCK){const v=o.data[k];if(v==null)continue;LS.set(k,v);if(k in S)S[k]=v}}finally{SY.applying=false}
-    if((o.data.seedv||1)<2){LS.set('seedv',1);try{migrateSeeds()}catch(e){}}
-    SY.changed=SY.seen=o.savedAt;LS.set('syncChanged',o.savedAt);LS.set('syncSeen',o.savedAt);_rankCache={};
-    syncSay('Synced '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),true);
-    if(S.cfg.username!==oldUser)loadAll(true);else if(S.players)render()}
-  else if((SY.changed||0)>(o.savedAt||0))syncPush();else syncSay('Synced',true)}
+  const r=await fetch(SYNC_API+'/'+SY.id,{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body:syncPayload()}).catch(()=>null);syncSay(r&&r.ok?'Synced':'Could not save to your sync link. Will retry.',!!(r&&r.ok))}
+function syncApply(o){const oldUser=S.cfg.username;SY.applying=true;
+  try{for(const k of SYNCK){const v=o.data[k];if(v==null)continue;LS.set(k,v);if(k in S)S[k]=v}SY.kt={...SY.kt,...(o.kt||{})};LS.set('syncKT',SY.kt)}finally{SY.applying=false}
+  if((o.data.seedv||1)<2){LS.set('seedv',1);try{migrateSeeds()}catch(e){}}
+  _rankCache={};if(S.cfg.username!==oldUser)loadAll(true);else if(S.players)render()}
 async function syncCreate(){syncSay('Creating your link…',null);if(!SY.changed){SY.changed=Date.now();LS.set('syncChanged',SY.changed)}
   try{const r=await fetch(SYNC_API,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:syncPayload()});if(!r.ok)throw new Error(r.status);
     const loc=r.headers.get('Location')||r.headers.get('X-jsonblob-id')||r.headers.get('x-jsonblob')||'';const id=loc.split('/').pop();
@@ -688,7 +728,7 @@ function poolVals(qb,sc){const k=keyOf(qb,sc);const o=S.elo[k]||{};return o}
 const MKT_W=.08;
 function val(pid,qb,sc){if(String(pid).startsWith('PICK:'))return pickVal(pid,qb,sc);const o=poolVals(qb,sc);const p=S.players?.[pid];if(!p)return o[pid]??0;const m=seedValue(p,qb,sc,pid);
   if(o[pid]!=null)return Math.round((1-MKT_W)*o[pid]+MKT_W*m);return Math.round(m)}
-function setVal(pid,qb,sc,v){const k=keyOf(qb,sc);const p=S.players?.[pid];const m=p?seedValue(p,qb,sc,pid):v;(S.elo[k]=S.elo[k]||{})[pid]=Math.max(1,Math.min(15000,Math.round((v-MKT_W*m)/(1-MKT_W))))}   // stored so the shown value lands exactly on v
+function setVal(pid,qb,sc,v){const k=keyOf(qb,sc);const p=S.players?.[pid];const m=p?seedValue(p,qb,sc,pid):v;(S.elo[k]=S.elo[k]||{})[pid]=Math.max(1,Math.min(15000,Math.round((v-MKT_W*m)/(1-MKT_W))));(S.eloT[k]=S.eloT[k]||{})[pid]=Date.now()}   // stored so the shown value lands exactly on v
 /* Player value by horizon. 3y = dynasty (your values). now = this season (redraft): FantasyCalc redraft value with your
    R³ opinion applied, or, without it, your value with the future taken out and this season's production added.
    1y = halfway between this season and dynasty. */
@@ -1198,6 +1238,24 @@ function gameIndex(RL){const G=nflWeek();const by={};for(const x of RL.all){cons
   const side=t=>{const xs=(by[t]||[]).slice().sort((a,b)=>Math.abs(b.w)-Math.abs(a.w));return {t,xs,net:xs.reduce((a,x)=>a+x.w,0),stake:xs.reduce((a,x)=>a+Math.abs(x.w),0)}};
   const games=G.map(([a,hm,d,tm])=>{const A=side(a),H=side(hm);return {a:A,h:H,d,tm,stake:A.stake+H.stake}}).filter(g=>g.stake>0).sort((x,y)=>y.stake-x.stake);
   const seen=new Set(G.flat());const extra=Object.keys(by).filter(t=>!seen.has(t));return {games,extra:extra.map(side)}}
+
+/* ---------- tug of war: everyone you're rooting for pulls left, everyone against you pulls right ----------
+   Each puller's size = how much rides on him (how many of your games, how close they are) × his projected points.
+   The rope moves with points actually scored, weighted the same way, so it shifts as games go on. Before kickoff it
+   sits in the middle and a faint marker shows the expected pull from projections. */
+const TUG_LAST={};
+function kickAt(d,tm){const [H,M]=String(tm||'13:00').split(':').map(Number);for(const off of ['-05:00','-04:00']){const t=new Date(`${d}T${String(H).padStart(2,'0')}:${String(M||0).padStart(2,'0')}:00${off}`);try{const hh=+new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(t);if(hh===H)return t}catch(e){return t}}return new Date(`${d}T${tm||'13:00'}:00-05:00`)}
+function gameStatus(g){const k=kickAt(g.d,g.tm).getTime(),n=Date.now();if(n<k)return 'up';if(n<k+3.6*3600e3)return 'live';return 'done'}
+function tugParts(xs){const F=xs.filter(x=>x.w>0),A=xs.filter(x=>x.w<0);const sc=x=>Math.abs(x.w)*(x.pts||0),ex=x=>Math.abs(x.w)*(x.pr||0);
+  const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);return {F,A,fs:sum(F,sc),as:sum(A,sc),fe:sum(F,ex),ae:sum(A,ex)}}
+function tugHTML(key,xs,live,big){const T=tugParts(xs);const tot=T.fs+T.as;const pos=tot>0?(T.fs-T.as)/tot:0;const exp=(T.fe+T.ae)>0?(T.fe-T.ae)/(T.fe+T.ae):0;
+  const mx=Math.max(...xs.map(x=>Math.abs(x.w)*(x.pr||1)),.01);const n=big?6:4;
+  const guy=(x,s)=>{const sz=Math.round((big?22:16)+(big?26:18)*Math.sqrt(Math.abs(x.w)*(x.pr||1)/mx));const p=S.players[x.id];return `<span class="tguy ${s}${x.pts>0?' sc':''}" data-p="${x.id}" title="${esc(p.n)} · ${x.pts>0?fmt(x.pts,1)+' pts':'proj '+fmt(x.pr,1)}" style="width:${sz}px;height:${sz}px">${av(x.id,sz)}${x.pts>0?`<em>${fmt(x.pts,0)}</em>`:''}</span>`};
+  const L=T.F.slice().sort((a,b)=>Math.abs(b.w)*b.pr-Math.abs(a.w)*a.pr),R=T.A.slice().sort((a,b)=>Math.abs(b.w)*b.pr-Math.abs(a.w)*a.pr);
+  const from=TUG_LAST[key]??0;TUG_LAST[key]=pos;
+  return `<div class="tugw ${live?'live':''} ${big?'big':''}"><div class="tsides"><span class="up">Root for ${fmt(T.fs,1)}</span><span class="dim">${tot>0?(pos>.05?'Winning the pull':pos<-.05?'Losing the pull':'Dead even'):'Expected '+(exp>.05?'to pull your way':exp<-.05?'to pull against you':'to be even')}</span><span class="dn">${fmt(T.as,1)} Root against</span></div>
+   <div class="tfield"><i class="tmid"></i>${tot===0?`<i class="texp" style="left:${50-18*exp}%"></i>`:''}<div class="trope" data-tug="${esc(key)}" data-to="${pos}" style="transform:translateX(${-18*from}%)"><div class="tteam l">${L.length>n?`<b class="tmore">+${L.length-n}</b>`:''}${L.slice(0,n).reverse().map(x=>guy(x,'f')).join('')}</div><i class="tknot"></i><div class="tteam r">${R.slice(0,n).map(x=>guy(x,'a')).join('')}${R.length>n?`<b class="tmore">+${R.length-n}</b>`:''}</div></div></div></div>`}
+function animTugs(){document.querySelectorAll('[data-tug]').forEach(el=>{const to=+el.dataset.to||0;requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transform=`translateX(${-18*to}%)`}))})}
 function gameVerdict(g){const a=g.a.net,b=g.h.net,s=x=>x>.25?1:x<-.25?-1:0;const A=s(a),B=s(b);
   if(A>0&&B>0)return ['Root for a shootout','up','Your players on both sides'];if(A<0&&B<0)return ['Root for a slugfest','dn','Opponents on both sides'];
   if(A>0&&B<=0)return [`Root for ${g.a.t}`,'up',''];if(B>0&&A<=0)return [`Root for ${g.h.t}`,'up',''];if(A<0)return [`Root against ${g.a.t}`,'dn',''];if(B<0)return [`Root against ${g.h.t}`,'dn',''];return ['Mixed, little riding on it','dim','']}
@@ -1219,8 +1277,11 @@ function gamesHTML(RL){const GI=gameIndex(RL);if(!GI.games.length)return `<p cla
   const why=x=>x.f&&x.a?`yours ×${x.f} · vs you ×${x.a}`:x.f?`yours ×${x.f}`:`vs you ×${x.a}`;
   const chip=x=>{const p=S.players[x.id];const [t,c]=call(x);return `<div class="gpl ${c} ${x.pts>0?'done':''}" data-p="${x.id}">${av(x.id,30)}<span class="gpn"><b>${esc(p.n)}</b><small>${p.p} · ${why(x)}${x.pts>0?` · ${fmt(x.pts,1)} pts`:''}</small></span><span class="gtag">${t}</span></div>`};
   const sideH=s=>`<div class="gside"><div class="gteam"><b>${esc(s.t)}</b><span class="${s.net>.25?'up':s.net<-.25?'dn':'dim'}">${s.net>.25?'▲ for':s.net<-.25?'▼ against':s.xs.some(x=>x.w>0)&&s.xs.some(x=>x.w<0)?'⇅ split':'even'}</span></div><div class="gplist">${s.xs.slice(0,8).map(chip).join('')||'<span class="dim" style="font-size:12px">nobody</span>'}</div></div>`;
-  return `<div class="glist">${GI.games.map(g=>{const [v,c,sub]=gameVerdict(g);return `<div class="game"><div class="ghead"><span class="gkick">${esc(g.a.t)} @ ${esc(g.h.t)} · ${esc(kick(g.d,g.tm))}</span><b class="gverd ${c}">${v}</b>${sub?`<span class="dim" style="font-size:12px">${sub}</span>`:''}<div class="gstake"><i style="width:${100*g.stake/mx}%"></i></div></div>${sideH(g.a)}${sideH(g.h)}</div>`}).join('')}</div>
-  <p class="dim" style="font-size:12px;margin:8px 0 0;grid-column:1/-1">Every NFL game this week with players in your matchups, biggest stakes first. Every player is tagged: green Root for = he's only on your side, red Root against = only on your opponents' side. Lean for or Lean against = he's on both sides of your games, and the tag shows which way matters more (close games count more). Shootout = you want points on both sides; slugfest = you want both offenses quiet.</p>`}
+  const ord={live:0,up:1,done:2};const gs=GI.games.map(g=>({...g,st:gameStatus(g),k:kickAt(g.d,g.tm).getTime()})).filter(g=>g.st!=='done').sort((x,y)=>ord[x.st]-ord[y.st]||x.k-y.k||y.stake-x.stake);const gone=GI.games.length-gs.length;
+  setTimeout(animTugs,40);
+  return `<div class="glist">${gs.map(g=>{const [v,c,sub]=gameVerdict(g);return `<div class="game ${g.st==='live'?'glive':''}"><div class="ghead"><span class="gkick">${g.st==='live'?'<b class="livedot">LIVE</b> ':''}${esc(g.a.t)} @ ${esc(g.h.t)} · ${esc(kick(g.d,g.tm))}</span><b class="gverd ${c}">${v}</b>${sub?`<span class="dim" style="font-size:12px">${sub}</span>`:''}</div>
+    ${tugHTML(g.a.t+'@'+g.h.t,[...g.a.xs,...g.h.xs],g.st==='live')}<details class="gdet"><summary>Who's who</summary><div class="gsides">${sideH(g.a)}${sideH(g.h)}</div></details></div>`}).join('')||'<p class="dim">Every game with your players this week is over.</p>'}</div>${gone?`<p class="dim" style="font-size:12px;margin:6px 0 0;grid-column:1/-1">${gone} finished game${gone>1?'s':''} hidden.</p>`:''}
+  <p class="dim" style="font-size:12px;margin:8px 0 0;grid-column:1/-1">Live games first, then by kickoff; finished games drop off. In each tug of war, bigger heads carry more weight: more of your games, closer games, more projected points. The rope moves with the weighted points they actually score. Tap Who's who for every player's tag: green Root for = he's only on your side, red Root against = only on your opponents' side. Lean for or Lean against = he's on both sides of your games, and the tag shows which way matters more (close games count more). Shootout = you want points on both sides; slugfest = you want both offenses quiet.</p>`}
 /* live money ticker: buy-ins still alive this week, how much is expected to advance vs go out, and expected payout */
 function warMoney(W){let alive=0,adv=0,out=0,ev=0,pot=0;for(const l of W){const b=+S.notes[l.id]?.buyin||0;if(!b)continue;const p=winOdds(l)?.p??.5;alive+=b;adv+=b*p;out+=b*(1-p);const r=roiRow(l);ev+=r.ev;pot+=payOf(l).pay[0]||0}return {alive,adv,out,ev,pot}}
 function warTicker(W){const m=warMoney(W);if(!m.alive)return '';const t=(k,v,lab,c='')=>`<span class="tk ${c}"><b data-tk="${k}" data-v="${v}">$${fmt(v)}</b>${lab}</span>`;
@@ -1255,6 +1316,7 @@ function projView(){const M=projModel();const P=['QB','RB','WR','TE'];const G=nf
 function rootView(){const W=playoffMode()&&warLeagues().length?warLeagues():ordered(allLeagues().filter(l=>l.my&&!l.manual&&!isTank(l)&&l.match));
   const body=W.length?rootBox(W):'';
   return `<section class="war rootpage"><div class="whead"><div><span class="wkick">Week ${S.week||'–'} · ${W.length} game${W.length===1?'':'s'} you're in</span><h2>Root for</h2></div><div class="wsum">${playoffMode()?'Playoff leagues you\'re still alive in':'Every league you have a game in, except tanks'}</div></div>
+   ${W.length?(()=>{const RL=rootLists(W);const live=nflWeek().some(([a,hm,d,tm])=>gameStatus({d,tm})==='live');return RL.all.length?`<div class="tugtop"><h3>This week's tug of war</h3>${tugHTML('ALL',RL.all,live,true)}</div>`:''})():''}
    ${body||'<p class="dim">No matchups to root for right now.</p>'}</section>`}
 function rootBox(W){const RL=rootLists(W);const chip=(x,s)=>{const p=S.players[x.id];const n=s>0?x.f:x.a;return `<span class="rchip ${x.pts>0?'done':''}" data-p="${x.id}">${av(x.id,22)}<span class="pill ${p.p}">${p.p}</span>${esc(p.n)} <span class="dim">${esc(p.t||'')}</span>${n>1?`<b>×${n}</b>`:''}${x.pts>0?`<small>${fmt(x.pts,1)}</small>`:''}</span>`};
   const teams=Object.entries(RL.tm).filter(([,v])=>Math.abs(v)>=.5).sort((a,b)=>b[1]-a[1]);
@@ -2250,7 +2312,7 @@ const bind={
      on('#gmore','onclick',()=>{pg.lim=(pg.lim||60)+60;LS.set('pg',pg);render()})}on('#gqb','onchange',e=>{pg.qb=e.target.value;sv()});on('#gsc','onchange',e=>{pg.sc=e.target.value;sv()});on('#gpos','onchange',e=>{pg.pos=e.target.value;sv()});on('#gdepth','onchange',e=>{pg.depth=+e.target.value;sv()});on('#gmine','onchange',e=>{pg.mine=e.target.checked;sv()});
     document.querySelectorAll('[data-gp]').forEach(b=>b.onclick=()=>gPick(b.dataset.gp));
     on('#gskip','onclick',()=>{gNewTrio();render()});
-    on('#gundo','onclick',()=>{if(!gLast)return;for(const [k,arr] of gLast.snap){S.elo[k]=S.elo[k]||{};for(const [id,v] of arr){if(v==null)delete S.elo[k][id];else S.elo[k][id]=v}}
+    on('#gundo','onclick',()=>{if(!gLast)return;for(const [k,arr] of gLast.snap){S.elo[k]=S.elo[k]||{};for(const [id,v] of arr){if(v==null)delete S.elo[k][id];else S.elo[k][id]=v;(S.eloT[k]=S.eloT[k]||{})[id]=Date.now()}}
       const G=S.game,today=localDate();G.total=Math.max(0,(G.total||0)-1);if(G.byDay?.[today])G.byDay[today]--;LS.set('game',G);S.votes=Math.max(0,S.votes-2);LS.set('elo',S.elo);_rankCache={};gSession=Math.max(0,gSession-1);gLast=null;render()})},
   market(){const sv=()=>{LS.set('mk',mk);render()};
     on('#mqb','onchange',e=>{mk.qb=e.target.value;sv()});on('#msc','onchange',e=>{mk.sc=e.target.value;sv()});on('#mvs','onchange',e=>{mk.vs=e.target.value;sv()});
