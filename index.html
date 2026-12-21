@@ -629,7 +629,7 @@ async function loadAll(force){
     if(S.week){status('Loading this week\'s projections…');try{const arr=await get(`https://api.sleeper.com/projections/nfl/${season}/${S.week}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE`);
       for(const r of arr||[])if(r?.player_id&&r.stats)S.proj[r.player_id]=r.stats}catch(e){try{S.proj=await get(`${SL}/projections/nfl/regular/${season}/${S.week}`)||{}}catch(e2){S.log.push('Projections unavailable')}}}
     if(!S.market.FantasyCalc||S.market.FantasyCalc.d!==localDate()){try{await loadFantasyCalc()}catch(e){S.log.push('FantasyCalc unavailable')}}
-    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}loadWeekly().catch(()=>{});loadWeather().catch(()=>{});loadLive().then(()=>render()).catch(()=>{});S._pulls=true;
+    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}loadWeekly().catch(()=>{});loadWeather().catch(()=>{});loadRepoMarket();loadLive().then(()=>render()).catch(()=>{});S._pulls=true;
   }catch(e){S.error=e.blocked?'BLOCKED':e.message;
     const sn=LS.get('snap',null);if(sn){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;S.user=sn.user;S.loadedAt=sn.ts;S.stale=true}
     if(!S.players){const c=LS.get('players',null);if(c){S.players=c.d;addExtras()}}
@@ -709,7 +709,13 @@ function parseBracket(b,rid,L){if(!rid||!Array.isArray(b)||!b.length)return null
    update) averaged with FantasyCalc (real trades, loaded live once a day). Your R³ votes and moves adjust from there.
    Players with no market value and no NFL team (retired, out of the league) are left out. */
 const DPN=(()=>{try{return JSON.parse(document.getElementById('dpnow').textContent)}catch(e){return null}})();
-function mktBase(id,qb){const k=qb==='SF'?'b':'a';const fc=S.market?.FantasyCalc;const f=fc?.[k]?.[id]||null;const d=DPN?.[k]?.[id]||null;
+let _mb={};
+// market value = average of every site's opinion. Sites use different scales, so each site's rank is turned into the value
+// FantasyCalc (or the built-in consensus) gives to that rank, then averaged.
+function mktMap(qb){const k=qb==='SF'?'b':'a';if(_mb[k])return _mb[k];const ss=sites();const base=(S.market?.FantasyCalc||ss.FantasyCalc||{})[k]||DPN?.[k]||{};const curve=Object.values(base).sort((x,y)=>y-x);const sum={},n={};
+  for(const s in ss){const o=ss[s]?.[k];if(!o)continue;const ids=Object.keys(o).sort((x,y)=>o[y]-o[x]);ids.forEach((id,i)=>{const v=curve[Math.min(i,curve.length-1)];if(v==null)return;sum[id]=(sum[id]||0)+v;n[id]=(n[id]||0)+1})}
+  const m={};for(const id in sum)m[id]=sum[id]/n[id];return _mb[k]=m}
+function mktBase(id,qb){const k=qb==='SF'?'b':'a';const m=mktMap(qb)[id];if(m)return m;const fc=S.market?.FantasyCalc;const f=fc?.[k]?.[id]||null;const d=DPN?.[k]?.[id]||null;
   if(f&&d)return (f+d)/2;return f||d||null}
 // market value of the k-th best player overall: puts prospects and picks on the same scale as the market
 const _curve={};function mktCurve(qb){const k=qb==='SF'?'b':'a';const fcd=S.market?.FantasyCalc?.d||'';if(_curve[k]?.d===fcd)return _curve[k].a;
@@ -777,7 +783,7 @@ function vote(winner,loser,qb,sc,o={}){const close=o.close??.5,conf=o.conf??.6;
     setVal(winner,q,s,a*(1+d));setVal(loser,q,s,b*(1-d));
   }
 }
-function saveElo(){S.votes++;LS.set('elo',S.elo);LS.set('votes',S.votes);LS.set('vc',S.vc);_rankCache={};_mk={};S.game.last=localDate();LS.set('game',S.game);clearTimeout(saveElo.t);saveElo.t=setTimeout(()=>{try{recordValues()}catch(e){}},1500)}
+function saveElo(){S.votes++;LS.set('elo',S.elo);LS.set('votes',S.votes);LS.set('vc',S.vc);_rankCache={};_mk={};_mb={};S.game.last=localDate();LS.set('game',S.game);clearTimeout(saveElo.t);saveElo.t=setTimeout(()=>{try{recordValues()}catch(e){}},1500)}
 function rookieClass(qb,sc){return ranked(qb,sc).arr.filter(x=>S.players[x.id]?.pros)}
 // a pick in next year's draft = the rookie you'd expect at that spot; later years = your "any" pick value
 function slotVal(k,qb,sc){const c=rookieClass(qb,sc);if(c[k-1])return c[k-1].v;return Math.round(atRank(PICKEQ(k,qb),qb))}
@@ -984,7 +990,14 @@ function allLeagues(){return [...S.leagues.map(analyze),...S.espn.map(e=>{const 
 const DP=(()=>{try{return JSON.parse(document.getElementById('dphist').textContent)}catch(e){return null}})();
 const SITES=['KeepTradeCut','FantasyCalc','DynastyProcess','Dynasty Daddies','Fantasy Footballers','Dynasty Domain','Flock Fantasy','Dynasty Nerds','DLF','FantasyPros','PFF'];
 function sites(){const o={};if(DP){const l=DP.snaps[DP.snaps.length-1];o.DynastyProcess={d:l.d,a:l.a,b:l.b,auto:true}}
-  for(const k in S.market)o[k]=S.market[k];return o}
+  // the daily snapshot saved in this site's repo (FantasyCalc, DynastyProcess, Dynasty Daddy...): newer than the built-in copy
+  for(const k in RM.src)if(!o[k]||(o[k].d||'')<RM.date)o[k]={d:RM.date,...RM.src[k],auto:true,repo:true};
+  for(const k in S.market)if(!o[k]||(S.market[k].d||'')>=(o[k].d||''))o[k]=S.market[k];return o}
+const RM={src:{},date:'',trend:null,hist:{},idx:null};
+async function loadRepoMarket(){try{const r=await fetch('data/market/latest.json',{cache:'no-cache'});if(!r.ok)return;const j=await r.json();RM.src=j.sources||{};RM.date=j.date||'';RM.trend=j.trending||null;RM.notes=j.notes||{};_mk={};_mb={};_rankCache={};render()}catch(e){}}
+async function loadMarketHist(days){const want=new Date(Date.now()-days*864e5);const ws=localDate(want);if(RM.hist[days]!==undefined)return;RM.hist[days]=null;
+  try{if(!RM.idx){const r=await fetch('data/market/index.json',{cache:'no-cache'});RM.idx=(await r.json()).dates||[]}const d=[...RM.idx].reverse().find(x=>x<=ws)||null;if(!d)return;
+    const r=await fetch('data/market/hist/'+d+'.json');RM.hist[days]=await r.json();render()}catch(e){}}
 let _mk={};
 function siteRanks(site,qb){const k=site+qb+(S.market[site]?.d||'');if(_mk[k])return _mk[k];const st=sites()[site];if(!st)return null;const o=(qb==='SF'?st.b:st.a)||st.b||st.a||{};
   const ids=Object.keys(o).filter(id=>S.players?.[id]).sort((x,y)=>o[y]-o[x]);const r={};ids.forEach((id,i)=>r[id]=i+1);return _mk[k]={r,v:o,n:ids.length}}
@@ -1012,7 +1025,7 @@ function parseImport(text,qbWanted){const lines=text.split(/\r?\n/).map(x=>x.tri
   return {out,unmatched}}
 async function loadFantasyCalc(){const r={};for(const [q,k,dy] of [[1,'a',true],[2,'b',true],[1,'ra',false],[2,'rb',false]]){let arr=null;try{arr=await get(`https://api.fantasycalc.com/values/current?isDynasty=${dy}&numQbs=${q}&numTeams=12&ppr=1`)}catch(e){if(dy)throw e}r[k]={};
     for(const x of arr||[]){const sid=x.player?.sleeperId;if(sid&&x.value)r[k][sid]=x.value}}
-  S.market.FantasyCalc={d:localDate(),a:r.a,b:r.b,ra:r.ra,rb:r.rb,auto:true};for(const k in _curve)delete _curve[k];LS.set('market',S.market);_mk={}}
+  S.market.FantasyCalc={d:localDate(),a:r.a,b:r.b,ra:r.ra,rb:r.rb,auto:true};for(const k in _curve)delete _curve[k];LS.set('market',S.market);_mk={},_mb={}}
 function dpAt(id,qb,date){if(!DP)return null;let best=null;for(const sn of DP.snaps){if(sn.d<=date)best=sn}const o=best&&(qb==='SF'?best.b:best.a);return o?.[id]??null}
 function dpNow(id,qb){if(!DP)return null;const l=DP.snaps[DP.snaps.length-1];return (qb==='SF'?l.b:l.a)[id]??null}
 
@@ -2125,6 +2138,18 @@ let mk=LS.get('mk',{qb:S.cfg.defQB,sc:S.cfg.defSC,vs:'',mine:true,pos:'',lg:'',s
 // a player counts in the market comparison only once you've ranked him yourself (voted on him in R³ or moved him)
 function touched(id,qb,sc){const k=keyOf(qb,sc);return (S.vc?.[k]?.[id]||0)>0||S.elo?.[k]?.[id]!=null}
 let _slr=null;function sleeperRank(id){if(!_slr||_slr.n!==Object.keys(S.players||{}).length){const ids=Object.keys(S.players||{}).filter(i=>{const p=S.players[i];return !p.pros&&!p.fpick&&p.r&&p.r<9000}).sort((a,b)=>S.players[a].r-S.players[b].r);const m={};ids.forEach((i,k)=>m[i]=k+1);_slr={n:Object.keys(S.players||{}).length,m}}return _slr.m[id]}
+function marketPulse(qb){loadMarketHist(7);loadMarketHist(30);const k=qb==='SF'?'b':'a';const now=mktMap(qb);const nm=id=>S.players?.[id]?.n;
+  const histMap=H=>{if(!H)return null;const base=Object.values(((H.sources||{}).FantasyCalc||Object.values(H.sources||{})[0]||{})[k]||{}).sort((x,y)=>y-x);const sum={},n={};
+    for(const s in H.sources||{}){const o=H.sources[s][k];if(!o)continue;Object.keys(o).sort((x,y)=>o[y]-o[x]).forEach((id,i)=>{const v=base[Math.min(i,base.length-1)];sum[id]=(sum[id]||0)+v;n[id]=(n[id]||0)+1})}const m={};for(const id in sum)m[id]=sum[id]/n[id];return m};
+  const mv=(days)=>{const H=RM.hist[days];const then=histMap(H);if(!then)return null;const rows=Object.keys(now).filter(id=>then[id]&&S.players?.[id]&&now[id]>=1500).map(id=>({id,d:(now[id]-then[id])/then[id]}));
+    return {date:H.date,up:[...rows].sort((a,b)=>b.d-a.d).slice(0,8),dn:[...rows].sort((a,b)=>a.d-b.d).slice(0,8)}};
+  const list=(rs,cls)=>rs.map(r=>`<span class="rchip" data-p="${r.id}">${av(r.id,20)}${esc(nm(r.id))} <b class="${cls}">${sgn(100*r.d)}%</b></span>`).join('');
+  const W7=mv(7),W30=mv(30);const T=RM.trend;
+  const tl=(a)=>(a||[]).filter(([id])=>S.players?.[id]&&['QB','RB','WR','TE'].includes(S.players[id].p)).slice(0,10).map(([id,c])=>`<span class="rchip" data-p="${id}">${av(id,20)}${esc(nm(id))} <span class="dim">${fmt(c)}</span></span>`).join('');
+  return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">Market pulse</h3><span class="dim" style="font-size:12.5px">${RM.date?`Saved daily · latest ${esc(RM.date)} · ${Object.keys(RM.src).map(esc).join(', ')}`:'Daily snapshots appear here once the site is opened from its web address'}</span></div>
+   ${[[W7,'Last 7 days'],[W30,'Last 30 days']].map(([W,t])=>W?`<div style="margin-top:10px"><b>${t}</b> <span class="dim" style="font-size:12px">vs ${esc(W.date)}</span><div class="rchips" style="margin-top:6px">${list(W.up,'up')}</div><div class="rchips" style="margin-top:6px">${list(W.dn,'dn')}</div></div>`:'').join('')||'<p class="dim" style="font-size:13px;margin:8px 0 0">Risers and fallers show up after a week of saved snapshots.</p>'}
+   ${T?`<div style="margin-top:12px"><b>Most added on Sleeper, last 24 hours</b><div class="rchips" style="margin-top:6px">${tl(T.add)}</div></div><div style="margin-top:10px"><b>Most dropped</b><div class="rchips" style="margin-top:6px">${tl(T.drop)}</div></div>`:''}
+   <p class="dim" style="font-size:12px;margin:10px 0 0">A job on GitHub saves every site's values once a day into this site's own files, so the history stays even if a site stops sharing. Moves are the sites' average value, all put on one scale, for players worth 1,500+. Market value in your rankings is the same average across every site.</p></div>`}
 function marketView(inBoard){const ST=sites();const names=Object.keys(ST);if(inBoard){mk.qb=rb.qb;mk.sc=rb.sc}const {qb,sc}=mk;
   const all=ranked(qb,sc).arr.filter(x=>!mk.pos||S.players[x.id].p===mk.pos);const T0=all.filter(x=>touched(x.id,qb,sc));const pool=T0.length?T0:all.filter(x=>x.rk<=150);const maxRk=pool.reduce((a,x)=>Math.max(a,x.rk),0);
   const own=new Set();for(const l of S.leagues)if(l.my)for(const id of l.my.players)own.add(id);
@@ -2142,7 +2167,7 @@ function marketView(inBoard){const ST=sites();const names=Object.keys(ST);if(inB
   <textarea id="mtext" rows="4" placeholder="Paste the site's rankings here" style="width:100%;margin-top:10px;font:inherit;color:var(--ink);background:#1c2521;border:1px solid #33413a;border-radius:8px;padding:10px"></textarea>
   <div class="row" style="margin-top:8px"><button class="acc" id="mimp">Import</button><span id="mimpmsg" class="dim" style="font-size:13px"></span></div></details>`;
   const nHi=rows.filter(r=>r.c.pct>.05).length,nLo=rows.filter(r=>r.c.pct<-.05).length;
-  return `${inBoard?'':SRC}<div class="grid kpis" style="margin:0 0 14px"><div class="kpi"><b>${pool.length}</b><span>${T0.length?`players you've ranked (up to #${maxRk})`:'top 150 (rank some players to narrow this)'}</span></div><div class="kpi"><b class="up">${nHi}</b><span>you rank higher than ${mk.vs?esc(mk.vs):'the market'}</span></div><div class="kpi"><b class="dn">${nLo}</b><span>you rank lower</span></div></div>
+  return `${inBoard?'':SRC}${marketPulse(qb)}<div class="grid kpis" style="margin:0 0 14px"><div class="kpi"><b>${pool.length}</b><span>${T0.length?`players you've ranked (up to #${maxRk})`:'top 150 (rank some players to narrow this)'}</span></div><div class="kpi"><b class="up">${nHi}</b><span>you rank higher than ${mk.vs?esc(mk.vs):'the market'}</span></div><div class="kpi"><b class="dn">${nLo}</b><span>you rank lower</span></div></div>
   <div class="panel"><div class="row">${inBoard?'':fmtPicker('m',qb,sc)}<label class="row">Compare with <select id="mvs"><option value="">Every site (consensus)</option>${names.map(n=>`<option ${mk.vs===n?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
    <select id="mpos"><option value="">All positions</option>${POS.map(p=>`<option ${mk.pos===p?'selected':''}>${p}</option>`).join('')}</select>
    <label class="row" style="gap:6px"><input type="checkbox" id="mmine" ${mk.mine?'checked':''} style="min-height:0;width:18px;height:18px">Only my players</label></div>
@@ -2428,10 +2453,10 @@ const bind={
     on('#msite','onchange',e=>{$('#mother').hidden=e.target.value!=='__other'});
     on('#mfile','onchange',async e=>{const fl=e.target.files[0];if(fl)$('#mtext').value=await fl.text()});
     on('#mfc','onclick',async()=>{$('#mfcmsg').textContent='Loading…';try{await loadFantasyCalc();render()}catch(err){$('#mfcmsg').textContent=err.blocked?"FantasyCalc can't be reached from here. Paste its rankings below instead.":'FantasyCalc did not answer: '+err.message}});
-    document.querySelectorAll('[data-rmsite]').forEach(b=>b.onclick=()=>{delete S.market[b.dataset.rmsite];LS.set('market',S.market);_mk={};render()});
+    document.querySelectorAll('[data-rmsite]').forEach(b=>b.onclick=()=>{delete S.market[b.dataset.rmsite];LS.set('market',S.market);_mk={};_mb={};render()});
     on('#mimp','onclick',()=>{let site=$('#msite').value;if(site==='__other')site=$('#mother').value.trim();if(!site)return;const fmtq=$('#mfmt').value;
       const {out,unmatched}=parseImport($('#mtext').value,fmtq);const n=Object.keys(out).length;if(!n){$('#mimpmsg').textContent='No players recognized. Try copying the whole rankings table.';return}
-      const prev=S.market[site]||{};S.market[site]={...prev,d:localDate(),[fmtq==='SF'?'b':'a']:out};LS.set('market',S.market);_mk={};alertMsg(`${site}: ${n} players imported${unmatched?`, ${unmatched} lines skipped`:''}`);render()})},
+      const prev=S.market[site]||{};S.market[site]={...prev,d:localDate(),[fmtq==='SF'?'b':'a']:out};LS.set('market',S.market);_mk={};_mb={};alertMsg(`${site}: ${n} players imported${unmatched?`, ${unmatched} lines skipped`:''}`);render()})},
   portfolio(){document.querySelectorAll('[data-buy]').forEach(i=>i.onchange=()=>{const id=i.dataset.buy;S.notes[id]={...(S.notes[id]||{}),buyin:i.value};LS.set('notes',S.notes);render()});
     document.querySelectorAll('[data-ps]').forEach(th=>th.onclick=()=>{pfs=th.dataset.ps;LS.set('pfs',pfs);render()})},
   exposure(){document.querySelectorAll('[data-es]').forEach(th=>th.onclick=()=>{exs=th.dataset.es;LS.set('exs',exs);render()});
