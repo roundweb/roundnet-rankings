@@ -247,6 +247,11 @@ tr.tankrow td{background:rgba(255,90,95,.07)}
 @keyframes hitMe{0%{box-shadow:0 0 0 2px #ffb347,0 0 40px rgba(255,160,60,.8)}100%{box-shadow:none}}@keyframes hitOp{0%{box-shadow:0 0 0 2px #8fb3d1,0 0 40px rgba(143,179,209,.7)}100%{box-shadow:none}}
 .wstrip{position:relative;display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 14px;font-size:13px;color:#d9c9c9}.wstrip b{font:700 18px 'Barlow Condensed',sans-serif;color:#fff}
 .tnet{font-size:15px}.whot td{vertical-align:middle}.lgt{display:inline-block;font-size:11px;padding:1px 6px;border-radius:8px;margin:1px 0;white-space:nowrap}.lgt.f{background:#22c55e22;color:#4ade80}.lgt.a{background:#ef444422;color:#f87171}
+.bracket{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(200px,1fr);gap:14px;overflow-x:auto;margin-top:12px;padding-bottom:4px}
+.bcol{display:flex;flex-direction:column;justify-content:space-around;gap:12px}.bcol h4{margin:0;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9aa3a8}
+.bm{border:1px solid #33413a;border-radius:10px;overflow:hidden;background:#141c18}.bm.mine{border-color:var(--acc);box-shadow:0 0 14px #ff8a2a33}
+.bt{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:13.5px}.bt+.bt{border-top:1px solid #26312c}.bt .bn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt .bs{font-weight:700}.bt .bp{color:#9aa3a8;font-size:12px;min-width:34px;text-align:right}
+.bt.me .bn{color:var(--acc);font-weight:700}.bt.won .bn{font-weight:700}.bt.won .bp{color:#4ade80}.bt.lost{opacity:.5}.bpl{display:block;font-size:11px;color:#9aa3a8;padding:4px 10px 0}
 .gmeters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px 18px;margin:0 0 12px}.gmeters label{display:grid;gap:2px;font-size:13px;font-weight:600}.gmeters input{width:100%;accent-color:var(--acc);min-height:28px}.gml{display:flex;justify-content:space-between;font-size:11px;color:var(--dim,#9aa);font-weight:400}.gml i{font-style:normal}
 .wtag{align-self:center;font-size:11px;padding:2px 8px;border-radius:10px;border:1px dashed #ffffff40;color:var(--dim,#9aa)}.wtag.on{border:1px solid #6ec8ff;color:#6ec8ff;background:#6ec8ff18}
 .tugtop{margin-top:14px}.tugtop h3{margin:0 0 6px}
@@ -680,7 +685,7 @@ function buildLeague(L,rosters,users,bracket,mu,tp,lw){
   for(const t of teams)t.picks=(own[t.rid]||[]).map(p=>({...p,slot:p.y===yrs[0]?order.indexOf(p.o)+1:null,from:p.o===t.rid?null:(teams.find(x=>x.rid===p.o)?.name||'Team '+p.o)})).sort((a,b)=>a.y.localeCompare(b.y)||a.r-b.r||(a.slot||0)-(b.slot||0));
   const pi=parseBracket(bracket,my?.rid,L);
   if(pi)po=pi.text;
-  return {id:L.league_id,name:L.name,size:L.total_rosters||teams.length,status:L.status,season:L.season,fmt:f,teams,myRid:my?.rid,po,pt,match,last,pi,src:'Sleeper',
+  return {id:L.league_id,name:L.name,size:L.total_rosters||teams.length,status:L.status,season:L.season,fmt:f,teams,myRid:my?.rid,po,pt,match,last,pi,src:'Sleeper',bracket:Array.isArray(bracket)?bracket.map(m=>({r:m.r,m:m.m,t1:m.t1,t2:m.t2,w:m.w,l:m.l,p:m.p,f1:m.t1_from,f2:m.t2_from})):null,mu:Array.isArray(mu)?mu.map(x=>({rid:x.roster_id,mid:x.matchup_id,pts:x.points||0,st:x.starters||[],pp:x.players_points||{}})):null,
     pws:L.settings?.playoff_week_start,keepersMax:L.settings?.max_keepers||null,
     ss:(()=>{const s=L.scoring_settings||{};return {rec:s.rec??0,te:s.bonus_rec_te??0,pass_td:s.pass_td??4,rush_td:s.rush_td??6,rec_td:s.rec_td??6,pass_yd:s.pass_yd??.04,rush_yd:s.rush_yd??.1,rec_yd:s.rec_yd??.1,pass_int:s.pass_int??-2,fum_lost:s.fum_lost??-2}})(),
     fab:L.settings?.waiver_type===2||(+L.settings?.waiver_budget>0)?(+L.settings?.waiver_budget||100):null};   // free agent auction budget (FAAB), when the league uses it
@@ -1283,7 +1288,7 @@ const _warPrev={};
 function warCard(l){const o=winOdds(l)||{p:.5,pm:l.match.me,po:l.match.opp,live:false};const m=l.match;const p=o.p,pc=Math.round(100*p);
   const done=o.pm===m.me&&o.po===m.opp&&m.me+m.opp>0;const state=done?(m.me>m.opp?'won':'lost'):p>=.65?'control':p<=.35?'danger':'war';
   const tag={won:'Final · Won',lost:'Final · Lost',control:'In control',danger:'Danger',war:'Coin flip'}[state];
-  return `<div class="wcard ${state}" data-wl="${l.id}"><div class="wtop"><a href="#league-${l.id}" class="wname">${esc(l.name)}</a><span class="wround">${esc(l.pi?.rname||'Playoffs')}</span><span class="wstate">${o.live&&!done?'<i class="livedot"></i>Live · ':''}${tag}</span></div>
+  return `<div class="wcard ${state}" data-wl="${l.id}" data-mlink="${l.id}" style="cursor:pointer"><div class="wtop"><a href="#league-${l.id}" class="wname">${esc(l.name)}</a><span class="wround">${esc(l.pi?.rname||'Playoffs')}</span><span class="wstate">${o.live&&!done?'<i class="livedot"></i>Live · ':''}${tag}</span></div>
    <div class="wscore"><div class="wme"><span>You</span><b data-ws="me">${fmt(m.me,1)}</b><small>proj ${fmt(o.pm,1)}</small></div><div class="wvs"><b data-ws="pc">${pc}%</b><span>win chance</span></div><div class="wop"><span>${esc(m.oppName)}</span><b data-ws="op">${fmt(m.opp,1)}</b><small>proj ${fmt(o.po,1)}</small></div></div>
    <div class="tug"><i data-ws="bar" style="width:${(_warPrev[l.id]?.p??.5)*100}%"></i><em></em></div></div>`}
 /* NFL schedule (nflverse), embedded for 2026; other seasons load once from GitHub and are kept */
@@ -1491,7 +1496,7 @@ function card(l){
    <div><div class="dim">Power rank</div><b>#${m.powRank??'–'}</b> ${m.quad?`<span class="dim">${m.quad}</span>`:''}</div>
    <div><div class="dim">Contending</div><b>#${m.conRank??'–'}</b>${m.nyRank?`<div class="dim" style="font-size:12px">next year #${m.nyRank}</div>`:''}</div>
    <div><div class="dim">Value change</div><b class="${(m.gain||0)>=0?'up':'dn'}">${m.gain!=null?sgn(m.gain):'–'}</b></div></div>
-  <div class="${/Alive|Champion|In playoff|Playoff spot/.test(l.po)?'good':/Elim|Missed|Outside/.test(l.po)?'bad':'dim'}" style="font-size:13px">${esc(l.po||'')}${l.match?` · this week ${fmt(l.match.me,1)} to ${fmt(l.match.opp,1)}`:''}</div></div>`;
+  <div class="${/Alive|Champion|In playoff|Playoff spot/.test(l.po)?'good':/Elim|Missed|Outside/.test(l.po)?'bad':'dim'}" style="font-size:13px">${esc(l.po||'')}${l.match?` · <a href="#league-${l.id}" data-mlink="${l.id}">this week ${fmt(l.match.me,1)} to ${fmt(l.match.opp,1)}</a>`:''}</div></div>`;
 }
 const ordinal=n=>n?n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th'):'–';
 let lvTab=LS.get('lvt','team');
@@ -1499,11 +1504,12 @@ function leagueView(id){
   const l=allLeagues().find(x=>x.id===id);if(!l)return '<div class="msg">League not found.</div>';
   const {qb,sc}=l.fmt;const n=S.notes[id]||{};const pr=prod(sc);const rk=ranked(qb,sc);
   const my=l.my;const red=l.kind==='Redraft';const N=l.size||l.teams.length;
-  const TABS=[['team','My team'],['week','This week'],['standings','Standings'],...(red?[]:[['next','Next year']]),['teams','All teams'],['settings','League settings'],['why','Why the score']].filter(([k])=>k!=='week'||(l.match&&(l.match.ms||[]).length));
+  const TABS=[['team','My team'],['week','This week'],['standings','Standings'],...(red?[]:[['next','Next year']]),...(l.bracket&&l.bracket.length?[['bracket','Bracket']]:[]),['teams','All teams'],['settings','League settings'],['why','Why the score']].filter(([k])=>k!=='week'||(l.match&&(l.match.ms||[]).length));
   const tab=TABS.some(([k])=>k===lvTab)?lvTab:'team';
   const kpi=(b,s,c='')=>`<div class="kpi"><b class="${c}">${b}</b><span>${s}</span></div>`;
   const body=tab==='team'?(my?`${tankPanel(l)}${teamBlock(l,my,true)}`:'<p class="dim">You are not in this league.</p>')
     :tab==='week'?matchPanel(l)
+    :tab==='bracket'?bracketPanel(l)
     :tab==='standings'?`<div class="panel"><h2>Standings</h2><div class="scroll"><table><tr><th>#</th><th>Team</th><th class="num">W-L</th><th class="num">PF</th><th class="num">PA</th><th class="num">Max PF</th><th class="num">Eff.</th>${l.fab?'<th class="num">FAAB left</th>':''}<th class="num">${l.kind==='Redraft'?'Roster value':'Value (players + picks)'}</th></tr>
   ${l.teams.map(t=>`<tr style="${t.me?'background:#1d3a28':''}"><td>${t.rank}${t.rank<=l.pt?' <span class="good">•</span>':''}</td><td>${esc(t.name)}${t.me?' <b>(you)</b>':''}</td><td class="num">${t.w}-${t.l}${t.t?'-'+t.t:''}</td><td class="num">${fmt(t.pf,1)}</td><td class="num">${fmt(t.pa,1)}</td><td class="num">${fmt(t.mpf,1)}</td><td class="num">${t.mpf?fmt(100*t.pf/t.mpf,0)+'%':'–'}</td>${l.fab?`<td class="num">$${fmt(fabLeft(l,t))}</td>`:''}<td class="num">${fmt(t.val)} <span class="dim">#${t.valRank}</span></td></tr>`).join('')}</table></div>
   <p class="dim" style="font-size:13px">Green dot = playoff position. Roster value = your values for this league's format, summed over the top ${(l.fmt.starters||9)+5} players${l.kind!=='Redraft'?', plus every draft pick the team owns':''}.</p></div>`
@@ -1561,6 +1567,32 @@ function leagueView(id){
   <div class="ltabs" role="tablist">${TABS.map(([k,t])=>`<button role="tab" data-lt="${k}" class="${k===tab?'on':''}" aria-selected="${k===tab}">${t}</button>`).join('')}</div>
   ${body}`;
 }
+
+/* ---------- playoff bracket with expected results ----------
+   This week's games use the same simulated win chances as your matchup (live scores and lineups). Later rounds use
+   each team's best lineup by points per game this season, with an NFL-week spread of about 25 points per team.
+   Each team's chance to reach and win every game is worked through the whole bracket. */
+function oddsPair(L,ra,rb){const A=L.mu?.find(x=>x.rid===ra),B=L.mu?.find(x=>x.rid===rb);const wk=S.week-(L.pws||S.week)+1;
+  if(A&&B&&A.mid!=null&&A.mid===B.mid){const o=winOdds({...L,id:L.id+'|'+ra+'v'+rb,match:{me:A.pts,opp:B.pts,ms:A.st,os:B.st,pp:{...A.pp,...B.pp}}});if(o)return o.p}
+  const ta=L.teams.find(t=>t.rid===ra),tb=L.teams.find(t=>t.rid===rb);const a=ta?.con||0,b=tb?.con||0;if(!a&&!b)return .5;return Phi((a-b)/35)}
+function bracketOdds(L){const B=L.bracket||[];const byM={};for(const m of B)byM[m.m]=m;const win={},inn={};
+  const slot=(m,k)=>{const t=k===1?m.t1:m.t2,f=k===1?m.f1:m.f2;if(t!=null&&!(f&&byM[f.w??f.l]&&byM[f.w??f.l].w==null))return {[t]:1};if(!f)return t!=null?{[t]:1}:{};
+    const src=f.w!=null?f.w:f.l;const W=dist(src);if(f.w!=null)return W;const I=inDist(src),o={};for(const r in I){const v=I[r]-(W[r]||0);if(v>1e-6)o[r]=v}return o};
+  const inDist=mid=>{if(inn[mid])return inn[mid];const m=byM[mid];const a=slot(m,1),b=slot(m,2),o={};for(const r in a)o[r]=(o[r]||0)+a[r];for(const r in b)o[r]=(o[r]||0)+b[r];return inn[mid]=o};
+  const dist=mid=>{if(win[mid])return win[mid];const m=byM[mid];if(!m)return {};if(m.w!=null)return win[mid]={[m.w]:1};const a=slot(m,1),b=slot(m,2),o={};
+    for(const ra in a)for(const rb in b){const pr=a[ra]*b[rb];if(!pr)continue;const p=oddsPair(L,+ra,+rb);o[ra]=(o[ra]||0)+pr*p;o[rb]=(o[rb]||0)+pr*(1-p)}return win[mid]=o};
+  for(const m of B){dist(m.m);inDist(m.m)}return {win,inn,byM}}
+function bracketPanel(l){const B=l.bracket||[];if(!B.length)return '<div class="panel"><p class="dim">No playoff bracket yet.</p></div>';const O=bracketOdds(l);const tn=rid=>l.teams.find(t=>t.rid===rid);
+  const rounds=[...new Set(B.map(m=>m.r))].sort((a,b)=>a-b);const maxR=rounds[rounds.length-1];const champ=B.find(m=>m.p===1)||B.find(m=>m.r===maxR);
+  const cur=S.week-(l.pws||S.week)+1;
+  const rname=r=>r===maxR?'Final':r===maxR-1?'Semifinals':r===maxR-2?'Quarterfinals':'Round '+r;
+  const team=(m,rid,from)=>{if(rid==null){const D=from?(from.w!=null?O.win[from.w]:from.l!=null?Object.fromEntries(Object.entries(O.inn[from.l]||{}).map(([r,v])=>[r,v-(O.win[from.l]?.[r]||0)])):null):null;const top=D?Object.entries(D).sort((a,b)=>b[1]-a[1])[0]:null;return `<div class="bt tbd">${top?`<span class="dim">Likely ${esc(tn(+top[0])?.name||'?')} · ${Math.round(100*top[1])}%</span>`:'<span class="dim">To be decided</span>'}</div>`}
+    const t=tn(rid);const W=O.win[m.m]?.[rid]??0;const mu=l.mu?.find(x=>x.rid===rid);const live=m.r===cur&&mu;
+    return `<div class="bt ${t?.me?'me':''} ${m.w===rid?'won':m.l===rid?'lost':''}"><span class="bn">${esc(t?.name||'Team '+rid)}${t?.me?' (you)':''}</span>${live?`<span class="bs">${fmt(mu.pts,1)}</span>`:''}<span class="bp">${m.w!=null?(m.w===rid?'Won':''):Math.round(100*W)+'%'}</span></div>`};
+  const meR=l.myRid;const myTitle=champ?O.win[champ.m]?.[meR]||0:0;const alive=B.some(m=>(m.t1===meR||m.t2===meR))&&!B.some(m=>m.l===meR&&!m.p);
+  return `<div class="panel"><div class="row" style="justify-content:space-between;align-items:baseline"><h2 style="margin:0">Playoff bracket</h2>${meR!=null?`<span><b class="${myTitle>=.25?'up':''}" style="font-size:22px">${Math.round(100*myTitle)}%</b> <span class="dim">your title chance</span></span>`:''}</div>
+   <div class="bracket">${rounds.map(r=>`<div class="bcol"><h4>${rname(r)}${r===cur?' <span class="livedot" style="font-size:9px">NOW</span>':''}</h4>${B.filter(m=>m.r===r).sort((a,b)=>(a.p||0)-(b.p||0)||a.m-b.m).map(m=>`<div class="bm ${m.t1===meR||m.t2===meR?'mine':''}">${m.p&&m.p>1?`<span class="bpl">${ordinal(m.p)} place</span>`:''}${team(m,m.t1,m.f1)}${team(m,m.t2,m.f2)}</div>`).join('')}</div>`).join('')}</div>
+   <p class="dim" style="font-size:12px;margin:10px 0 0">Percent = chance to win that game. This week's games use the same simulation as your matchup, with live scores and each team's lineup; later rounds use each team's best lineup by points per game this season. ${alive?'You are still alive.':meR!=null?'You are out of this bracket.':''}</p></div>`}
 function sgn(n,d=0){return (n>0?'+':n<0?'−':'')+fmt(Math.abs(n),d)}
 function splitBar(sp){const PP=[...POS,'PICK'];const tot=PP.reduce((a,p)=>a+(sp[p]||0),0)||1;return `<div class="split">${PP.map(p=>sp[p]?`<i class="${p}" style="width:${100*sp[p]/tot}%" title="${p} ${fmt(100*sp[p]/tot)}%">${sp[p]/tot>.13?p+' '+fmt(100*sp[p]/tot)+'%':''}</i>`:'').join('')}</div>`}
 function quadPill(q){const st=/strong$/.test(q);return `<span class="quad q${q.split(' ')[0]}" style="${st?'':'background:transparent;box-shadow:inset 0 0 0 2px #5d6f65;color:#cfe3d6'}">${q.replace(/ (strong|weak)$/,st?' · Strong':' · Weak')}</span>`}
@@ -2474,7 +2506,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#drawer').innerH
   if((view()==='play'||view()==='rookies')&&gTrio&&!e.target.closest('input,select,textarea')){if(['1','2','3'].includes(e.key))gPick(gTrio[+e.key-1]);else if(e.key.toLowerCase()==='s'){gNewTrio();render()}}});
 function gPick(id){if(!gTrio||!id)return;const i=gOrder.indexOf(id);if(i>=0){gOrder.splice(i,1);render();return}gOrder.push(id);if(gOrder.length===2){gOrder.push(gTrio.find(x=>!gOrder.includes(x)));gSubmit();return}render()}
 addEventListener('hashchange',()=>{scrollTo(0,0);render()});
-document.addEventListener('click',e=>{const b=e.target.closest('[data-dwin]');if(!b)return;const id=b.dataset.id,k=b.dataset.dwin;if(S.win[id]===k)delete S.win[id];else S.win[id]=k;LS.set('win',S.win);b.parentElement.querySelectorAll('[data-dwin]').forEach(x=>x.classList.toggle('on',S.win[id]===x.dataset.dwin))});
+document.addEventListener('click',e=>{const ml=e.target.closest('[data-mlink]');if(ml&&(e.target.closest('a')===ml||!e.target.closest('a,button,input,select,[data-p]'))){e.preventDefault();lvTab='week';LS.set('lvt','week');location.hash='league-'+ml.dataset.mlink;return}const b=e.target.closest('[data-dwin]');if(!b)return;const id=b.dataset.id,k=b.dataset.dwin;if(S.win[id]===k)delete S.win[id];else S.win[id]=k;LS.set('win',S.win);b.parentElement.querySelectorAll('[data-dwin]').forEach(x=>x.classList.toggle('on',S.win[id]===x.dataset.dwin))});
 $('#refresh').onclick=()=>{S.error=null;S.log=[];LS.set('stats',null);loadAll(true)};
 // quick first paint from snapshot, then refresh live
 const sn=LS.get('snap',null),pc=LS.get('players',null),sc=LS.get('stats',null);
