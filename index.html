@@ -1243,12 +1243,12 @@ function winOdds(L){const m=L.match;if(!m)return null;const ms=(m.ms||[]).filter
 
 /* ---------- views ---------- */
 const VIEWS={proj:'Projections',root:'Root for',roi:'R³OI',board:'Rankings',traderoom:'Trade Room',rookies:'Rookie R³',power:'Power rankings',home:'Dashboard',glance:'At a glance',playoffs:'Playoffs',picks:'Picks',leagues:'Leagues',portfolio:'Portfolio',exposure:'Exposure',market:'Market',stocks:'Values',players:'Players',play:'Play R³',rank:'My rankings',trade:'Trade calculator',settings:'Settings'};
-const PRIMARY=['home','power','root','play','board','traderoom','roi'];
-const GROUPS=[['Main',['home','power','root','play','board','traderoom','roi']],['My leagues',['leagues','picks']],['Players',['players','stocks','proj']],['Trades',['trade']],['Setup',['settings']]];
+const PRIMARY=['home','power','root','play','board','trade','roi'];
+const GROUPS=[['Main',['home','power','root','play','board','trade','roi']],['My leagues',['leagues','picks']],['Players',['players','stocks','proj']],['Trades',['traderoom']],['Setup',['settings']]];
 // old pages that were merged: send their links to the page that has their content now
 const MERGED={glance:'leagues',portfolio:'leagues',rank:'board',exposure:'stocks',playoffs:'home'};
 function nav(){const v=view();const cur=v.startsWith('league-')?'leagues':v;
-  const SHORT={home:'Dashboard',power:'Power',playoffs:'Playoffs',play:'Play R³',board:'Rankings',traderoom:'Trade Room',roi:'R³OI',root:'Root for'},TINY={root:'Root',home:'Home',power:'Power',playoffs:'Playoffs',play:'R³',board:'Ranks',traderoom:'Trades',roi:'R³OI'};$('#nav').innerHTML=PRIMARY.map(k=>`<a href="#${k}" class="${cur===k?'on':''}"><span class="ln">${SHORT[k]}</span><span class="sh">${TINY[k]}</span></a>`).join('')+
+  const SHORT={home:'Dashboard',power:'Power',playoffs:'Playoffs',play:'Play R³',board:'Rankings',trade:'Trade calc',traderoom:'Trade Room',roi:'R³OI',root:'Root for'},TINY={root:'Root',home:'Home',power:'Power',playoffs:'Playoffs',play:'R³',board:'Ranks',trade:'Trade',traderoom:'Trades',roi:'R³OI'};$('#nav').innerHTML=PRIMARY.map(k=>`<a href="#${k}" class="${cur===k?'on':''}"><span class="ln">${SHORT[k]}</span><span class="sh">${TINY[k]}</span></a>`).join('')+
    `<a href="#" class="menu ${PRIMARY.includes(cur)?'':'on'}" id="menubtn" aria-label="All pages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="mlbl">${PRIMARY.includes(cur)?'All pages':esc(VIEWS[cur]||'All pages')}</span></a>`;
   $('#menubtn').onclick=e=>{e.preventDefault();openMenu()}}
 function openMenu(){const v=view();const cur=v.startsWith('league-')?'leagues':v;const el=document.createElement('div');el.className='sidenav';el.id='side';
@@ -2301,6 +2301,32 @@ function rankView(){
 }
 
 /* trade */
+// the same deal through every site's eyes: each side's total on that site's values, with the same discount for extra pieces
+function studAdj(vs,mx){mx=mx||Math.max(1,...vs);return [...vs].sort((a,b)=>b-a).reduce((a,x,i)=>a+(i===0?x:x*(0.45+0.4*Math.pow(x/mx,1.2))),0)}
+function tradeSites(T,qb,sc){const k=qb==='SF'?'b':'a';const ss=sites();const isP=id=>id.startsWith('PICK:');
+  const rows=[['R³ (you)',id=>sval(id,qb,sc,T.n||12)],['Market average',id=>isP(id)?sval(id,qb,sc,T.n||12):(mktBase(id,qb)||0)],...Object.keys(ss).map(s=>[s,id=>isP(id)?null:(ss[s][k]?.[id]??0)])];
+  const out=rows.map(([name,f])=>{const va=T.a.map(f),vb=T.b.map(f);const miss=[...va,...vb].filter(x=>x==null||x===0).length;const mx=Math.max(1,...va.map(x=>x||0),...vb.map(x=>x||0));const a=studAdj(va.map(x=>x||0),mx),b=studAdj(vb.map(x=>x||0),mx);const pct=Math.max(a,b)?(a-b)/Math.max(a,b):0;return {name,a,b,pct,miss}});
+  const per=[...T.a.map(id=>['A',id]),...T.b.map(id=>['B',id])].filter(([,id])=>!isP(id)&&S.players[id]).map(([s,id])=>{const m=sval(id,qb,sc,T.n||12),mk=mktBase(id,qb);return {s,id,m,mk,g:mk?(m-mk)/mk:null}});
+  const agree=out.slice(2).filter(r=>!r.miss);const same=agree.filter(r=>Math.sign(r.pct)===Math.sign(out[0].pct)||Math.abs(r.pct)<.05&&Math.abs(out[0].pct)<.05).length;
+  return `<h3 style="margin:16px 0 6px">How every site sees it</h3><div class="scroll"><table><tr><th>Values from</th><th class="num">Side A</th><th class="num">Side B</th><th>Verdict</th></tr>${out.map((r,i)=>`<tr${i===0?' style="background:#1d3a28"':''}><td><b>${esc(r.name)}</b>${r.miss?` <span class="dim" style="font-size:11px">${r.miss} not listed</span>`:''}</td><td class="num">${fmt(r.a)}</td><td class="num">${fmt(r.b)}</td><td class="${Math.abs(r.pct)<.05?'good':r.pct>0?'up':'dn'}">${Math.abs(r.pct)<.05?'Fair':`Side ${r.pct>0?'A':'B'} by ${fmt(100*Math.abs(r.pct))}%`}</td></tr>`).join('')}</table></div>
+   ${agree.length?`<p style="margin:8px 0 0"><b>${same} of ${agree.length}</b> sites agree with your verdict.</p>`:''}
+   ${per.length?`<h3 style="margin:14px 0 6px">You vs the market, player by player</h3><div class="scroll"><table><tr><th>Side</th><th>Player</th><th class="num">You</th><th class="num">Market</th><th class="num">Gap</th></tr>${per.map(r=>`<tr class="click" data-p="${r.id}"><td>${r.s}</td><td>${esc(S.players[r.id].n)}</td><td class="num">${fmt(r.m)}</td><td class="num">${r.mk?fmt(r.mk):'–'}</td><td class="num ${r.g>.05?'up':r.g<-.05?'dn':'dim'}">${r.g==null?'–':sgn(100*r.g)+'%'}</td></tr>`).join('')}</table></div>`:''}`}
+// how often your values have been ahead of the market: players you valued 10%+ above (or below) the market at least
+// 4 weeks ago, and whether the market has since moved your way. Market = the FantasyPros expert consensus history.
+function tradeAccuracy(qb,sc){const H=S.vh[keyOf(qb,sc)]||{};const cut=localDate(new Date(Date.now()-28*864e5));const ds=Object.keys(H).filter(d=>d<=cut).sort();
+  if(!ds.length||!DP)return `<div class="panel"><h3 style="margin:0">How accurate are your values?</h3><p class="dim" style="font-size:13px;margin:6px 0 0">This fills in once your values have been saved for 4 weeks: it checks whether the market later moved toward your numbers.</p></div>`;
+  let hit=0,n=0,upMove=0,upN=0,dnMove=0,dnN=0;const ex=[];
+  for(const d of ds.slice(-6)){const snap=H[d];const mkAll=Object.keys(snap).map(id=>dpAt(id,qb,d)).filter(Boolean);const myAll=Object.keys(snap).map(id=>snap[id]).filter(Boolean);
+    // rank-based gap so the two scales don't matter
+    const rk=(o)=>{const ids=Object.keys(o).filter(id=>o[id]).sort((x,y)=>o[y]-o[x]);const r={};ids.forEach((id,i)=>r[id]=i+1);return r};
+    const mine=rk(snap),mk0={};for(const id in snap){const v=dpAt(id,qb,d);if(v)mk0[id]=v}const mr=rk(mk0);
+    for(const id in mine){if(!mr[id]||mine[id]>200)continue;const g=(mr[id]-mine[id])/Math.max(10,mine[id]);if(Math.abs(g)<.15)continue;const then=mk0[id],now=dpNow(id,qb);if(!then||!now)continue;const ch=(now-then)/then;
+      if(g>0){upMove+=ch;upN++}else{dnMove+=ch;dnN++}if(Math.abs(ch)<.03)continue;n++;if(Math.sign(ch)===Math.sign(g)){hit++;if(ex.length<6&&d===ds[ds.length-1])ex.push([id,ch,g])}}}
+  const rate=n?hit/n:null;
+  return `<div class="panel"><h3 style="margin:0">How accurate are your values?</h3><div class="grid kpis" style="margin-top:10px"><div class="kpi"><b class="${rate>=.55?'up':rate!=null&&rate<.45?'dn':''}">${rate==null?'–':Math.round(100*rate)+'%'}</b><span>of your calls the market later moved toward (${n} calls; a coin flip is 50%)</span></div>
+   <div class="kpi"><b class="${upMove>=0?'up':'dn'}">${upN?sgn(100*upMove/upN,1)+'%':'–'}</b><span>average market move since, players you were higher on</span></div><div class="kpi"><b class="${dnMove<=0?'up':'dn'}">${dnN?sgn(100*dnMove/dnN,1)+'%':'–'}</b><span>players you were lower on</span></div></div>
+   ${ex.length?`<div class="rchips" style="margin-top:10px">${ex.map(([id,ch])=>`<span class="rchip" data-p="${id}">${av(id,20)}${esc(S.players[id]?.n||id)} <b class="up">${sgn(100*ch)}%</b></span>`).join('')}</div>`:''}
+   <p class="dim" style="font-size:12px;margin:8px 0 0">Calls = players in your top 200 you ranked at least 15% higher or lower than the market, from your saved values 4+ weeks ago (up to 6 dates). Right = the market's value then moved 3%+ your way since. Market = the FantasyPros expert consensus history.</p></div>`}
 function tradeView(){
   const T=S.trade;const {qb,sc}=T;
   const side=k=>{const ids=T[k];const vs=ids.map(id=>sval(id,qb,sc,T.n||12));return {ids,vs,raw:vs.reduce((a,b)=>a+b,0)}};
@@ -2318,8 +2344,10 @@ function tradeView(){
   <div class="row" style="justify-content:space-between;margin-top:10px"><span class="dim">Raw total ${fmt(s.raw)}</span><b style="font:700 26px 'Barlow Condensed',sans-serif">${fmt(ad)}</b></div></div>`;
   return `<div class="panel"><div class="row">${fmtPicker('t',qb,sc)}<select id="tleague"><option value="">Load a league's format…</option>${S.leagues.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button id="tclear">Clear</button></div></div>
   <div class="grid trade">${sideH('a',A,aA)}${sideH('b',B,aB)}</div>
+  ${tradeAccuracy(qb,sc)}
   <div class="panel" style="margin-top:18px"><h2 class="${pct<.05?'good':'warn'}">${verdictTxt}</h2>
   <div class="bar" style="height:14px"><i style="width:${aA+aB?100*aA/(aA+aB):50}%"></i></div>${sug}
+  ${A.ids.length||B.ids.length?tradeSites(T,qb,sc):''}
   <p class="dim" style="font-size:13px">Values are your own rankings for this format. The big number is adjusted: like KeepTradeCut, each side's best player counts in full and every extra piece is discounted, more so the further it is from the best player in the deal, so two quarters don't automatically equal a dollar. Next year's picks are worth the rookie you expect at that slot (type "2027 1.03" to add one; slots use the league size you load, default 12). Later picks use your "any 1st/2nd" values from the Picks page.</p></div>`;
 }
 
