@@ -621,7 +621,7 @@ async function loadAll(force){
     if(S.week){status('Loading this week\'s projections…');try{const arr=await get(`https://api.sleeper.com/projections/nfl/${season}/${S.week}?season_type=regular&position[]=QB&position[]=RB&position[]=WR&position[]=TE`);
       for(const r of arr||[])if(r?.player_id&&r.stats)S.proj[r.player_id]=r.stats}catch(e){try{S.proj=await get(`${SL}/projections/nfl/regular/${season}/${S.week}`)||{}}catch(e2){S.log.push('Projections unavailable')}}}
     if(!S.market.FantasyCalc||S.market.FantasyCalc.d!==localDate()){try{await loadFantasyCalc()}catch(e){S.log.push('FantasyCalc unavailable')}}
-    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}loadWeekly().catch(()=>{});loadWeather().catch(()=>{});S._pulls=true;
+    S.loadedAt=Date.now();recordHistory();recordLeagues();recordValues();try{recordRoi()}catch(e){}loadWeekly().catch(()=>{});loadWeather().catch(()=>{});loadLive().then(()=>render()).catch(()=>{});S._pulls=true;
   }catch(e){S.error=e.blocked?'BLOCKED':e.message;
     const sn=LS.get('snap',null);if(sn){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;S.user=sn.user;S.loadedAt=sn.ts;S.stale=true}
     if(!S.players){const c=LS.get('players',null);if(c){S.players=c.d;addExtras()}}
@@ -1046,7 +1046,7 @@ function bigChart(id,qb,sc,days){let ser=series(id,qb,sc);const t=new Date(local
 const Phi=z=>{const t=1/(1+.3275911*Math.abs(z)/Math.SQRT2);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-z*z/2);return z>=0?(1+y)/2:(1-y)/2};
 // compares your current starters with the best lineup by projection; players who already played stay locked
 function lineupCheck(l){const m=l.match;if(!m||!(m.ms||[]).length||!l.my)return null;const slots=l.fmt.slots?.length?l.fmt.slots:defSlots(l.fmt);
-  const played=id=>m.pp?.[id]>0;const pv=id=>played(id)?m.pp[id]:projPts(id,l);const cur=m.ms.slice(0,slots.length);
+  const pv=id=>{const a=m.pp?.[id]||0;const g=gameProg(S.players?.[id]?.t);return g.state==='pre'?projPts(id,l)+a:liveProj(id,l,a).mu};const cur=m.ms.slice(0,slots.length);
   const assign=new Array(slots.length).fill(null);const used=new Set();
   slots.forEach((sl,i)=>{const id=cur[i];if(!SLOTOK[sl]||(id&&id!=='0'&&played(id))){assign[i]=id;if(id)used.add(id)}});
   const cand=l.my.players.filter(id=>!used.has(id)&&!played(id)&&S.players[id]&&S.players[id].p!=='PICK');
@@ -1167,6 +1167,30 @@ function projCard(id){const p=S.players?.[id];if(!p||!POSD[p.p]||!S.week)return 
 function wxLabel(w){if(!w)return '';if(w.roof)return 'Roof';const bits=[`${Math.round(w.wind||0)} mph`,`${Math.round(w.temp??0)}°`];if((w.pop||0)>=40||(w.rain||0)>.2)bits.push(`${Math.round(w.pop||0)}% rain`);return bits.join(' · ')}
 // ---- distribution + odds ----
 function spreadOf(id){const p=S.players?.[id];const P=POSD[p?.p]||POSD.WR;return projModel().pl[id]||{sd:P.sd,up:P.up,dn:P.dn,boom:P.boom,bust:P.bust,hit:P.hit,n:0}}
+
+/* ---------- in-game projections ----------
+   Measured from every 2023–24 regular-season game (nflverse play-by-play, 4,755 player-games, players averaging 6+):
+   at each point in the game, what share of a player's points was already in, how much he scored the rest of the
+   way compared with his projection, and how much that varied. Players keep scoring at about their projected rate
+   for the time left (a bit more late in games), and a player running hot scores slightly more the rest of the way.
+   Live projection = points so far + projection × share of the game left × (a + c × (pace − 1)).
+   LIVE_T rows: [part of game played, share of points usually in by then, c, a, spread of the rest vs projection]. */
+const LIVE_T=[[0, 0, 0, 1.02, 0.66], [0.05, 0.044, 0.02, 1.024, 0.65], [0.1, 0.09, 0.019, 1.023, 0.635], [0.15, 0.136, 0.029, 1.023, 0.617], [0.2, 0.182, 0.021, 1.024, 0.606], [0.25, 0.233, 0.025, 1.024, 0.586], [0.3, 0.274, 0.03, 1.024, 0.567], [0.35, 0.322, 0.04, 1.023, 0.546], [0.4, 0.37, 0.041, 1.023, 0.526], [0.45, 0.414, 0.044, 1.026, 0.511], [0.5, 0.517, 0.047, 1.031, 0.468], [0.55, 0.557, 0.047, 1.03, 0.446], [0.6, 0.602, 0.053, 1.033, 0.423], [0.65, 0.645, 0.054, 1.032, 0.4], [0.7, 0.693, 0.072, 1.037, 0.373], [0.75, 0.748, 0.068, 1.049, 0.346], [0.8, 0.79, 0.048, 1.055, 0.32], [0.85, 0.834, 0.046, 1.059, 0.293], [0.9, 0.882, 0.1, 1.064, 0.247], [0.95, 0.936, 0.1, 1.078, 0.183], [1, 1, 0.1, 1.08, 0]];
+function liveRow(f){f=Math.max(0,Math.min(1,f));for(let i=1;i<LIVE_T.length;i++){const A=LIVE_T[i-1],B=LIVE_T[i];if(f<=B[0]){const t=(f-A[0])/((B[0]-A[0])||1);return A.map((x,j)=>x+(B[j]-x)*t)}}return LIVE_T[LIVE_T.length-1]}
+const LIVE={g:{},t:0};
+// game clock from ESPN's public scoreboard; if that can't be reached, time since kickoff is used
+async function loadLive(){if(Date.now()-LIVE.t<45000)return;LIVE.t=Date.now();const out={};
+  try{const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard',{cache:'no-store'});const j=await r.json();
+    const fix=a=>({WSH:'WAS',JAC:'JAX',LA:'LAR'})[a]||a;
+    for(const e of j.events||[]){const c=e.competitions?.[0];const st=c?.status||e.status;const state=st?.type?.state;const per=+st?.period||0;const clk=+st?.clock||0;
+      let f=state==='post'?1:state==='in'?Math.min(.999,((Math.min(per,4)-1)*900+(900-Math.min(900,clk)))/3600):0;if(state==='in'&&per>4)f=.999;
+      for(const t of c?.competitors||[])out[fix(t.team?.abbreviation)]={state,f}}}catch(e){}
+  LIVE.g=out}
+function gameProg(team){const g=LIVE.g[team];if(g)return g;const gm=gameOf(team);if(!gm)return {state:'pre',f:0};const k=kickAt(gm[2],gm[3]).getTime(),n=Date.now();if(n<k)return {state:'pre',f:0};const f=(n-k)/(3.2*3600e3);return f>=1?{state:'post',f:1}:{state:'in',f}}
+// expected final points for a player this week, given what he has so far
+function liveProj(id,L,cur){const p=S.players?.[id];const pr=wasPts(id,L);if(!p)return {mu:cur||0,f:1,state:'post'};const g=gameProg(p.t);cur=cur||0;
+  if(g.state==='post')return {mu:cur,f:1,state:'post'};if(g.state==='pre'||g.f<=0)return {mu:Math.max(cur,0)+pr,f:0,state:'pre'};
+  const [f,sh,c,a,sd]=liveRow(g.f);const pace=pr>0&&sh>0?Math.max(0,Math.min(4,cur/(pr*sh))):1;const rest=pr*(1-sh)*Math.max(.6,a+c*(pace-1));return {mu:cur+rest,f:g.f,state:'in',rest,sdRest:sd*pr}}
 function rng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s^=s>>>17;s^=s<<5;return ((s>>>0)%1e9)/1e9}}
 function gauss(R){let u=0,v=0;while(!u)u=R();v=R();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
 function targetShare(id){const st=S.stats?.[id];const p=S.players?.[id];if(!st||!p)return .12;let tot=0;for(const k in S.stats){if(S.players?.[k]?.t===p.t)tot+=S.stats[k].tgt||0}return tot?st.tgt/tot:.12}
@@ -1174,15 +1198,17 @@ function loadOf(id){const p=S.players?.[id];if(!p)return {tp:0,g:0};const L0=LOA
 const _odds={};
 function winOdds(L){const m=L.match;if(!m)return null;const ms=(m.ms||[]).filter(x=>x&&x!=='0'),os=(m.os||[]).filter(x=>x&&x!=='0');
   if(!ms.length){return {pm:m.me,po:m.opp,p:m.me>m.opp?.6:m.me<m.opp?.4:.5,live:m.me+m.opp>0}}
-  const side=ids=>ids.map(id=>{const a=m.pp?.[id]||0;const p=S.players?.[id];if(a>0||!p)return {id,fix:a};const mu=wasPts(id,L);const sp=spreadOf(id);const w=wxFor(p.t);const wide=w&&!w.roof&&(w.wind||0)>=15?1.1:1;return {id,mu,up:sp.up*wide,dn:sp.dn*wide,t:p.t,ld:loadOf(id)}});
+  const side=ids=>ids.map(id=>{const a=m.pp?.[id]||0;const p=S.players?.[id];if(!p)return {id,fix:a};const lp=liveProj(id,L,a);if(lp.state==='post')return {id,fix:a};const sp=spreadOf(id);const w=wxFor(p.t);const wide=w&&!w.roof&&(w.wind||0)>=15?1.1:1;
+    if(lp.state==='in'){const k=lp.rest>0?Math.min(1.5,(liveRow(lp.f)[4]/.66)):0;return {id,mu:lp.mu,base:a,rest:lp.rest,up:sp.up*wide*k*(wasPts(id,L)/(lp.rest||1)),dn:sp.dn*wide*k*(wasPts(id,L)/(lp.rest||1)),t:p.t,ld:loadOf(id)}}
+    return {id,mu:lp.mu,up:sp.up*wide,dn:sp.dn*wide,t:p.t,ld:loadOf(id)}});
   const A=side(ms),B=side(os);const pm=A.reduce((s,x)=>s+(x.fix??x.mu),0),po=B.reduce((s,x)=>s+(x.fix??x.mu),0);
-  const key=L.id+'|'+[...A,...B].map(x=>x.fix!=null?'f'+x.fix:Math.round(x.mu*10)).join(',');if(_odds[key])return _odds[key];
+  const key=L.id+'|'+[...A,...B].map(x=>x.fix!=null?'f'+x.fix:Math.round(x.mu*10)+(x.rest!=null?'r'+Math.round(x.rest*10):'')).join(',');if(_odds[key])return _odds[key];
   const live=A.concat(B).filter(x=>x.fix==null);let p;
   if(!live.length)p=pm>po?1:pm<po?0:.5;
   else{const R=rng([...key].reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,7));const N=4000;let win=0;const teams=[...new Set(live.map(x=>x.t))];const games=[...new Set(teams.map(t=>{const g=gameOf(t);return g?g[0]+'@'+g[1]:t}))];
     const gk=t=>{const g=gameOf(t);return g?g[0]+'@'+g[1]:t};
     for(let i=0;i<N;i++){const TP={},GG={};for(const t of teams)TP[t]=gauss(R);for(const g of games)GG[g]=gauss(R);
-      const draw=x=>{if(x.fix!=null)return x.fix;const tp=x.ld.tp||0,g=x.ld.g||0;const e=Math.sqrt(Math.max(.05,1-tp*tp-g*g));const z=tp*TP[x.t]+g*GG[gk(x.t)]+e*gauss(R);return Math.max(-2,x.mu*(1+z*(z>0?x.up:x.dn)))};
+      const draw=x=>{if(x.fix!=null)return x.fix;const tp=x.ld.tp||0,g=x.ld.g||0;const e=Math.sqrt(Math.max(.05,1-tp*tp-g*g));const z=tp*TP[x.t]+g*GG[gk(x.t)]+e*gauss(R);if(x.rest!=null)return x.base+Math.max(-2,x.rest*(1+z*(z>0?x.up:x.dn)));return Math.max(-2,x.mu*(1+z*(z>0?x.up:x.dn)))};
       let a=0,b=0;for(const x of A)a+=draw(x);for(const x of B)b+=draw(x);if(a>b)win++;else if(a===b)win+=.5}
     p=win/N}
   return _odds[key]={pm,po,p,live:m.me+m.opp>0}}
@@ -1361,7 +1387,7 @@ function warAnimate(){for(const l of warLeagues()){const el=document.querySelect
   _warPrev[l.id]={me:m.me,opp:m.opp,p:o.p}}}
 function countUp(el,a,b,suf='',d=1){if(!el)return;const t0=performance.now(),D=900;const step=t=>{const k=Math.min(1,(t-t0)/D),e=1-Math.pow(1-k,3);el.textContent=fmt(a+(b-a)*e,d)+suf;if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
 let _warT=null;
-async function warPoll(){if(view()!=='home'||!playoffMode()||document.visibilityState!=='visible')return;const W=warLeagues();let changed=false;
+async function warPoll(){if(view()!=='home'||!playoffMode()||document.visibilityState!=='visible')return;await loadLive().catch(()=>{});const W=warLeagues();let changed=false;
   await Promise.all(W.map(async l=>{try{const mu=await get(`${SL}/league/${l.id}/matchups/${S.week}`);const m=mu?.find(x=>x.roster_id===l.myRid);if(!m)return;const o=mu.find(x=>x.matchup_id===m.matchup_id&&x.roster_id!==l.myRid);
     const nm={...l.match,me:m.points||0,opp:o?.points||0,ms:m.starters||l.match.ms,os:o?.starters||l.match.os,pp:{...(m.players_points||{}),...(o?.players_points||{})}};
     if(nm.me!==l.match.me||nm.opp!==l.match.opp)changed=true;l.match=nm;const base=S.leagues.find(x=>x.id===l.id);if(base)base.match=nm}catch(e){}}));
@@ -1542,11 +1568,11 @@ function tankPanel(l){if(!isTank(l))return '';const t=tankIdeas(l);const row=o=>
   ${!t.drop.length&&!t.sell.length?'<p class="dim">No obvious players to move right now.</p>':''}
   <p class="dim" style="font-size:12px;margin:10px 0 0">Check your league's rules before benching starters on purpose. Some leagues don't allow it.</p></div>`}
 function matchPanel(l){const m=l.match;if(!m||!(m.ms||[]).length)return '';const o=winOdds(l);const wk=S.season+'-'+S.week;const ov=S.po[wk]||{};
-  const side=(ids,who)=>`<div class="side"><h3>${esc(who)}</h3><table>${ids.filter(id=>id&&id!=='0').map(id=>{const p=S.players[id];const a=m.pp?.[id]||0;const pr=projPts(id,l);const ws=wasPts(id,l);return `<tr class="click" data-p="${id}"><td>${p?`<span class="pill ${p.p}">${p.p}</span> `+esc(p.n):esc(id)}</td><td class="num">${a?fmt(a,1):''}</td><td class="num"><input class="mini" type="number" step="0.1" data-po="${id}" value="${ov[id]??''}" placeholder="${fmt(pr,1)}" aria-label="Projection" style="width:72px"></td><td class="num ${ws<pr-.05?'dn':'dim'}" title="Weather affected score">${a?'':fmt(ws,1)}</td></tr>`}).join('')}</table></div>`;
+  const side=(ids,who)=>`<div class="side"><h3>${esc(who)}</h3><table>${ids.filter(id=>id&&id!=='0').map(id=>{const p=S.players[id];const a=m.pp?.[id]||0;const pr=projPts(id,l);const lp=liveProj(id,l,a);const ws=lp.state==='pre'?wasPts(id,l):lp.mu;return `<tr class="click" data-p="${id}"><td>${p?`<span class="pill ${p.p}">${p.p}</span> `+esc(p.n):esc(id)}</td><td class="num">${a?fmt(a,1):''}</td><td class="num"><input class="mini" type="number" step="0.1" data-po="${id}" value="${ov[id]??''}" placeholder="${fmt(pr,1)}" aria-label="Projection" style="width:72px"></td><td class="num ${lp.state==='in'?'up':ws<pr-.05?'dn':'dim'}" title="${lp.state==='in'?'Live projection: points so far plus the rest of the game':lp.state==='post'?'Final':'Weather affected score'}">${lp.state==='post'?'Final':lp.state==='in'?fmt(ws,1)+' <span class="dim" style="font-size:11px">'+Math.round(100*lp.f)+'%</span>':fmt(ws,1)}</td></tr>`}).join('')}</table></div>`;
   const lc=lineupCheck(l);
   return `<div class="panel"><h2>Week ${S.week} matchup</h2>${lc&&!lc.ok?`<div class="lfix" style="margin-bottom:10px;border:1px solid var(--warn)"><span><b class="warn">Lineup check:</b> ${fixLine(l,lc)}</span><a class="sbtn" href="${sleeperLink(l)}" target="_blank" rel="noopener">Set in Sleeper</a></div>`:lc?'<p class="up" style="font-size:13px;margin:0 0 8px">✓ Your lineup is set to your best projection.</p>':''}${o?`<p>Projected <b>${fmt(o.pm,1)}</b> to <b>${fmt(o.po,1)}</b> · win chance <b class="${o.p>=.5?'up':'dn'}">${fmt(100*o.p)}%</b></p>`:''}
   <div class="grid trade">${side(m.ms,'You')}${side(m.os,m.oppName)}</div>
-  <p class="dim" style="font-size:13px">Columns: points so far, the R³ projection (type a number to override it this week, in every league he's in), and WAS, the weather affected score. Win chance comes from 4,000 simulated games: each player swings by his own boom and bust history, quarterbacks move with their receivers, and players in the same NFL game move a little together. Tap a player for his full projection.</p></div>`}
+  <p class="dim" style="font-size:13px">Columns: points so far, the R³ projection (type a number to override it this week, in every league he's in), and WAS, the weather affected score. Once his game starts, the last column turns green: his live projection, points so far plus what he usually scores in the time left, with how much of the game is played. Win chance comes from 4,000 simulated games: each player swings by his own boom and bust history, quarterbacks move with their receivers, and players in the same NFL game move a little together. Tap a player for his full projection.</p></div>`}
 function powerPanel(l,chartOnly){const n=l.teams.length;const W=640,H=chartOnly?330:400,P=48;
   const red=l.kind==='Redraft';const xr=t=>red?t.pfRank:(t.futRank||t.fvRank);const yr=t=>t.nowRank||t.conRank;const X=t=>P+(W-2*P)*(n>1?(n-xr(t))/(n-1):.5),Y=t=>H-P-(H-2*P)*(n>1?(n-yr(t))/(n-1):.5);
   const dots=l.teams.map(t=>`<g><circle cx="${X(t)}" cy="${Y(t)}" r="${t.me?9:7}" fill="${t.strong?(t.me?'var(--acc)':'var(--turf2)'):'#131a17'}" stroke="${t.me?'var(--acc)':'var(--turf2)'}" stroke-width="2.5"/><text x="${X(t)+(X(t)>W-150?-12:12)}" y="${Y(t)+4}" text-anchor="${X(t)>W-150?'end':'start'}" font-size="12" fill="${t.me?'#fff':'#cfe3d6'}" font-weight="${t.me?700:400}">${esc(t.name.slice(0,16))}</text></g>`).join('');
