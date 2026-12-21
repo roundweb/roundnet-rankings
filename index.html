@@ -1046,7 +1046,7 @@ function bigChart(id,qb,sc,days){let ser=series(id,qb,sc);const t=new Date(local
 const Phi=z=>{const t=1/(1+.3275911*Math.abs(z)/Math.SQRT2);const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-z*z/2);return z>=0?(1+y)/2:(1-y)/2};
 // compares your current starters with the best lineup by projection; players who already played stay locked
 function lineupCheck(l){const m=l.match;if(!m||!(m.ms||[]).length||!l.my)return null;const slots=l.fmt.slots?.length?l.fmt.slots:defSlots(l.fmt);
-  const pv=id=>{const a=m.pp?.[id]||0;const g=gameProg(S.players?.[id]?.t);return g.state==='pre'?projPts(id,l)+a:liveProj(id,l,a).mu};const cur=m.ms.slice(0,slots.length);
+  const played=id=>m.pp?.[id]>0||gameProg(S.players?.[id]?.t).state!=='pre';const pv=id=>{const a=m.pp?.[id]||0;const g=gameProg(S.players?.[id]?.t);return g.state==='pre'?projPts(id,l)+a:liveProj(id,l,a).mu};const cur=m.ms.slice(0,slots.length);
   const assign=new Array(slots.length).fill(null);const used=new Set();
   slots.forEach((sl,i)=>{const id=cur[i];if(!SLOTOK[sl]||(id&&id!=='0'&&played(id))){assign[i]=id;if(id)used.add(id)}});
   const cand=l.my.players.filter(id=>!used.has(id)&&!played(id)&&S.players[id]&&S.players[id].p!=='PICK');
