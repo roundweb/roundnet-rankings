@@ -671,6 +671,12 @@ function leagueFormat(L){
   const starters=rp.filter(x=>x!=='BN'&&x!=='IR'&&x!=='TAXI').length;
   return {qb,sc,rec,te,starters,slots:rp.filter(x=>x!=='BN'&&x!=='IR'&&x!=='TAXI'),type:['Redraft','Keeper','Dynasty'][L.settings?.type??0]||'Redraft'};
 }
+function draftOrder(teams,bracket){const B=Array.isArray(bracket)?bracket:[];const inPO=new Set();for(const m of B){if(m.t1!=null)inPO.add(m.t1);if(m.t2!=null)inPO.add(m.t2)}
+  const maxR=Math.max(0,...B.map(m=>m.r||0));
+  // finish score: higher = deeper run. Placement games decide final spots; otherwise the round a team was knocked out in.
+  const fin=rid=>{for(const m of B){if(!m.p)continue;if(m.w===rid)return 100-m.p;if(m.l===rid)return 100-m.p-1}const lost=B.filter(m=>m.l===rid&&!m.p).map(m=>m.r);if(lost.length)return Math.min(...lost);return maxR+0.5};
+  const non=teams.filter(t=>!inPO.has(t.rid)).sort((a,b)=>a.mpf-b.mpf),po=teams.filter(t=>inPO.has(t.rid)).sort((a,b)=>fin(a.rid)-fin(b.rid)||a.mpf-b.mpf);
+  return [...non,...po].map(t=>t.rid)}
 function buildLeague(L,rosters,users,bracket,mu,tp,lw){
   const f=leagueFormat(L);const me=S.user.user_id;
   const uname={};for(const u of users)uname[u.user_id]=u.metadata?.team_name||u.display_name;
@@ -705,8 +711,9 @@ function buildLeague(L,rosters,users,bracket,mu,tp,lw){
   const yrs=[0,1,2].map(i=>String(+(L.season||S.season)+1+i)),R=L.settings?.draft_rounds||4;const own={};
   for(const t of teams){own[t.rid]=[];for(const y of yrs)for(let r=1;r<=R;r++)own[t.rid].push({y,r,o:t.rid})}
   for(const x of Array.isArray(tp)?tp:[]){if(!yrs.includes(String(x.season)))continue;for(const rid in own){const i=own[rid].findIndex(p=>p.y===String(x.season)&&p.r===x.round&&p.o===x.roster_id);if(i>=0){const [pk]=own[rid].splice(i,1);(own[x.owner_id]=own[x.owner_id]||[]).push(pk);break}}}
-  // projected slot next draft: lowest max points for picks first
-  const order=[...teams].sort((a,b)=>a.mpf-b.mpf).map(t=>t.rid);
+  // projected slot next draft: teams that missed the playoffs pick first, lowest max points for (Max PF) first, not record.
+  // Playoff teams pick after them by how far they went: knocked out earlier picks earlier, the champion picks last.
+  const order=draftOrder(teams,bracket);
   for(const t of teams)t.picks=(own[t.rid]||[]).map(p=>({...p,slot:p.y===yrs[0]?order.indexOf(p.o)+1:null,from:p.o===t.rid?null:(teams.find(x=>x.rid===p.o)?.name||'Team '+p.o)})).sort((a,b)=>a.y.localeCompare(b.y)||a.r-b.r||(a.slot||0)-(b.slot||0));
   const pi=parseBracket(bracket,my?.rid,L);
   if(pi)po=pi.text;
@@ -2045,7 +2052,7 @@ function picksView(){const {qb,sc}=pk;const Y=DRAFT_YR();const mine=[];
   <div class="panel"><h2>Your picks</h2><div class="scroll"><table><tr><th>League</th><th>Pick</th><th>Original team</th><th>Projected player</th><th class="num">Value</th></tr>
   ${mine.map(({L,p,v,ex})=>`<tr><td class="click" data-go="league-${L.id}" style="cursor:pointer">${esc(L.name)}<br><span class="dim" style="font-size:12px">${esc(L.kind)} · ${L.fmt.qb==='SF'?'SF':'1QB'}</span></td><td><b>${p.y} ${p.slot?p.r+'.'+String(p.slot).padStart(2,'0'):['','1st','2nd','3rd','4th'][p.r]}</b></td><td>${p.from?esc(p.from):'<span class="dim">yours</span>'}</td>
    <td>${ex?`<span class="click" data-p="${ex.id}" style="cursor:pointer">${esc(S.players[ex.id].n)}</span> <span class="pill ${S.players[ex.id].p}">${S.players[ex.id].p}</span>`:'<span class="dim">–</span>'}</td><td class="num">${fmt(v)}</td></tr>`).join('')||'<tr><td colspan="5" class="dim">No picks found.</td></tr>'}</table></div>
-  <p class="dim" style="font-size:13px">Redraft leagues are left out. ${Y} picks get a projected slot from max points for: the team with the lowest max points for picks 1.01. Each slotted pick is worth the rookie expected there. Starting values come from the DynastyProcess (FantasyPros consensus) pick values, where 1.01 ranks like a top-15 player in superflex. Change them by ranking rookies or voting on them. Later years use the "any 1st/2nd" values, which start from the same market values for 2028 picks. Picks count toward dynasty and keeper roster values.</p></div>
+  <p class="dim" style="font-size:13px">Redraft leagues are left out. ${Y} picks get a projected slot: teams that miss the playoffs pick first, ordered by max points for (Max PF), lowest picks 1.01; playoff teams follow by how far they go, champion last. Each slotted pick is worth the rookie expected there. Starting values come from the DynastyProcess (FantasyPros consensus) pick values, where 1.01 ranks like a top-15 player in superflex. Change them by ranking rookies or voting on them. Later years use the "any 1st/2nd" values, which start from the same market values for 2028 picks. Picks count toward dynasty and keeper roster values.</p></div>
   <div class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">${Y} rookie class</h2><div class="row">${fmtPicker('pk',qb,sc)}</div></div>
   <p class="dim" style="font-size:13px">Sorted by your value. This order sets which rookie each pick is expected to land (1.01 = your #1 rookie). Type a value or use ▲▼ to reorder. Rookies also show up in My rankings, Play R³ and the trade calculator. Starting order is from Dynasty Nerds (superflex) and DraftSharks (1QB) boards as of Dec 2026.</p>
   <div class="scroll"><table><tr><th>Pick (12-team)</th><th>Player</th><th>Pos</th><th>School</th><th class="num">Value</th><th>Move</th><th>Overall</th></tr>
