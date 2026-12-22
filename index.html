@@ -602,7 +602,7 @@ async function loadAll(force){
     status('Finding your Sleeper account…');
     S.state=await get(SL+'/state/nfl');
     const season=S.cfg.season||S.state.season;S.season=season;
-    S.week=S.state.season_type==='regular'||S.state.season_type==='post'?(S.state.display_week||S.state.week):S.state.week;
+    S.week=S.state.season_type==='regular'||S.state.season_type==='post'?(S.state.display_week||S.state.week):S.state.week;S.week=advWeek(S.week);
     const uname=S.cfg.username.trim().replace(/^@/,'').toLowerCase();
     let user=null;try{user=await get(SL+'/user/'+encodeURIComponent(uname))}catch(e){if(e.blocked)throw e}
     if(!user||!user.user_id)throw new Error('NOUSER');
@@ -949,8 +949,7 @@ function analyze(L){
          Tank teams skip this season entirely: 88% of the future score, a bit under a team that's good now with the same future. */
       const out=['eliminated','missed'].includes(L.pi?.st);L.out=out;L.tank=!!N.tank&&kind!=='Redraft';
       if(kind!=='Redraft'){let w=(kind==='Dynasty'?.4:.55)*(1-.6*(L.prog||0));if(out)w*=.5;L.nowW=w;
-        if(L.tank){L.blend=null;L.floor=null;L.score=Math.round(.88*L.futSc);L.scoreFrom='tank'}
-        else{L.blend=Math.round(w*L.nowSc+(1-w)*L.futSc);L.floor=Math.round((kind==='Dynasty'?.9:.8)*L.futSc);L.score=Math.max(L.blend,L.floor);L.scoreFrom=L.floor>L.blend?'future':'blend'}}
+        {L.blend=Math.round(w*L.nowSc+(1-w)*L.futSc);L.floor=Math.round((kind==='Dynasty'?.9:.8)*L.futSc);L.score=Math.max(L.blend,L.floor);L.scoreFrom=L.floor>L.blend?'future':'blend'}}
       else{L.nowW=1;L.blend=L.nowSc;L.floor=null;L.score=L.nowSc;L.scoreFrom='blend'}
       // still alive in the playoffs: a thin roster with a title shot keeps some value this year. It stays a cut candidate, at the top of the cut range.
       L.alive=['alive','bye'].includes(L.pi?.st)&&!L.tank;L.titleShot=false;
@@ -1306,6 +1305,9 @@ function warCard(l){const o=winOdds(l)||{p:.5,pm:l.match.me,po:l.match.opp,live:
    <div class="tug"><i data-ws="bar" style="width:${(_warPrev[l.id]?.p??.5)*100}%"></i><em></em></div></div>`}
 /* NFL schedule (nflverse), embedded for 2026; other seasons load once from GitHub and are kept */
 const NFLS=(()=>{try{return JSON.parse(document.getElementById('nflsched').textContent)}catch(e){return {}}})();
+// Sleeper keeps showing a week until midweek; once that week's last NFL game is over (kickoff + 4 hours), use the next week
+function advWeek(w){const s=String(S.season||'');const c=NFLS[s]||LS.get('sched',{})[s];if(!c||!w)return w;const g=c[String(w)];if(!g||!g.length||!c[String(+w+1)])return w;
+  const last=Math.max(...g.map(x=>kickAt(x[2],x[3]).getTime()));return Date.now()>last+4*3600e3?+w+1:w}
 function nflWeek(){const s=String(S.season||''),w=String(S.week||'');const c=NFLS[s]||LS.get('sched',{})[s];if(c)return c[w]||[];
   if(!nflWeek._t){nflWeek._t=1;fetch('https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv').then(r=>r.text()).then(t=>{const L=t.split('\n');const H=L[0].split(',');const ix=k=>H.indexOf(k);const o={};
     for(const ln of L.slice(1)){const c=ln.split(',');if(c[ix('season')]!==s||c[ix('game_type')]!=='REG')continue;const fx=x=>x==='LA'?'LAR':x;(o[c[ix('week')]]=o[c[ix('week')]]||[]).push([fx(c[ix('away_team')]),fx(c[ix('home_team')]),c[ix('gameday')],c[ix('gametime')]])}
@@ -1557,7 +1559,7 @@ function leagueView(id){
    ${l.nowSc!=null?row(`<b>Now score</b> (this season)`,`${l.nowSc}`,l.nowSc/1000):''}
    ${l.futSc!=null?row(`<b>Future score</b> (${l.kind==='Keeper'?'keeper value':'value over 3 years, picks included'})`,`${l.futSc}`,l.futSc/1000):''}
    ${l.titleShot?`<p style="font-size:13px;margin:0 0 8px"><span class="shottag">Playoff run</span> Thin future value, so it's still a cut candidate, but it's alive for a title this year, so the score holds at 420 instead of dropping lower.</p>`:''}
-   ${l.tank?`<p style="font-size:13px;margin:0 0 8px"><span class="tanktag">Tank</span> This season doesn't count: the score is 88% of the future score.</p>`:l.nowW!=null&&!red?`<p class="dim" style="font-size:12.5px;margin:0 0 8px">This season counts ${Math.round(100*l.nowW)}% right now${l.out?' (out of the playoffs, so half as much)':''}, the future ${Math.round(100*(1-l.nowW))}%. ${l.scoreFrom==='future'?`Set by the future: ${l.kind==='Keeper'?'80%':'90%'} of the future score (${l.floor}) beats the blend (${l.blend}).`:`Set by the blend (${l.blend}).`}</p>`:''}
+   ${l.tank?`<p style="font-size:13px;margin:0 0 8px"><span class="tanktag">Tank</span> Marked as tanking. Your score stays the same (a good team is still good); the tag just points this league's advice at future seasons instead of this one.</p>`:l.nowW!=null&&!red?`<p class="dim" style="font-size:12.5px;margin:0 0 8px">This season counts ${Math.round(100*l.nowW)}% right now${l.out?' (out of the playoffs, so half as much)':''}, the future ${Math.round(100*(1-l.nowW))}%. ${l.scoreFrom==='future'?`Set by the future: ${l.kind==='Keeper'?'80%':'90%'} of the future score (${l.floor}) beats the blend (${l.blend}).`:`Set by the blend (${l.blend}).`}</p>`:''}
    ${row(`Now: points scored, R³ lineup, record`,`#${my.nowRank} of ${n}`,(n-my.nowRank)/(n-1||1))}
    ${row(`Points scored`,`#${my.pfRank} of ${n}`,(n-my.pfRank)/(n-1||1))}
    ${row(`Starting lineup by your R³ values`,`#${my.conRank} of ${n}`,(n-my.conRank)/(n-1||1))}
@@ -1912,12 +1914,12 @@ function powerAll(){const L=S.leagues.map(analyze).filter(l=>l.my);const HZ=['ma
     return `<div class="pr ${g} ${x.red?'redraft':''} ${l.tank&&HZ!=='now'?'tankc':''}" data-go="league-${l.id}">${sp}${badge}<div style="min-width:0">
      <div class="nm">${esc(l.name)} ${TICON[tk]?tierBadge(x.r):''}${l.tank?' <span class="tanktag">Tank</span>':''}${shotTag(l)}</div>
      <div class="foot" style="margin:2px 0 6px">${esc(l.kind)} · ${l.fmt.qb==='SF'?'SF':'1QB'} ${SCL[l.fmt.sc]} · ${n} teams${S.notes[l.id]?.buyin?' · $'+esc(S.notes[l.id].buyin):''}</div>
-     ${HZ==='main'?`<div class="why">${l.tank?'Tanking: this season skipped, scored on the future. ':''}${l.titleShot?'Thin roster for the future, but still alive for a title this year. ':''}${esc(r3Why(l))}</div>`:''}<div class="pstats">${stats}</div>
+     ${HZ==='main'?`<div class="why">${l.tank?'Tanking: score unchanged; advice here looks at future seasons. ':''}${l.titleShot?'Thin roster for the future, but still alive for a title this year. ':''}${esc(r3Why(l))}</div>`:''}<div class="pstats">${stats}</div>
      <div class="meter"><i style="width:${x.r/10}%;background:${col}"></i></div></div>
-     <div class="score">${lrank(x.lr,n)}${x.r}<small>${H?`${H}-year outlook`:HZ==='now'?'Redraft, now':l.tank?'Tank · future only':'<span class="r3">R³</span> 3-year'} of 1,000</small>${x.red?'':`<button class="tankbtn ${l.tank?'on':''}" data-tank="${l.id}" aria-pressed="${l.tank?'true':'false'}">${l.tank?'Tanking ✓':'Mark as tank'}</button>`}</div></div>`};
+     <div class="score">${lrank(x.lr,n)}${x.r}<small>${H?`${H}-year outlook`:HZ==='now'?'Redraft, now':'<span class="r3">R³</span> 3-year'} of 1,000</small>${x.red?'':`<button class="tankbtn ${l.tank?'on':''}" data-tank="${l.id}" aria-pressed="${l.tank?'true':'false'}">${l.tank?'Tanking ✓':'Mark as tank'}</button>`}</div></div>`};
   return `<div class="panel" style="padding:14px 18px"><h2 style="margin:0">Power rankings</h2><p class="dim" style="font-size:13px;margin:6px 0 0">Every team scored from its players: market values adjusted by your <span class="r3">R³</span> votes. Where you rank in the league counts most, then how far ahead of the league you are. PHS FFL is the 1,000 benchmark.</p>
    <div class="row" style="gap:6px;margin-top:12px">${[['main','3-year window'],['now','Now (redraft)'],[1,'1 year'],[2,'2 years'],[3,'3 years']].map(([h2,t])=>`<button data-pwh="${h2}" class="${h2===HZ?'acc':''}">${t}</button>`).join('')}</div></div>
-  <p class="dim" style="font-size:13px;margin:0 0 12px">${HZ==='main'?'Main view: the 3-year window. This season (points scored, R³ lineup, record) starts at 40% in dynasty, 55% in keeper, and shrinks as the season goes on and once you\'re eliminated. Future value is the rest. Tank teams skip this season. Redraft leagues count now only (dashed border).':HZ==='now'?'This season only, every league scored like redraft: 45% points scored, 45% expected points from your lineup by your R³ values, 10% record.':H===2?'Average of the 1-year and 3-year outlooks. Redraft leagues left out.':`Rosters aged ${H} year${H>1?'s':''} ahead with the aging curves, picks included. Redraft leagues left out.`}</p>
+  <p class="dim" style="font-size:13px;margin:0 0 12px">${HZ==='main'?'Main view: the 3-year window. This season (points scored, R³ lineup, record) starts at 40% in dynasty, 55% in keeper, and shrinks as the season goes on and once you\'re eliminated. Future value is the rest. Marking a league as a tank doesn\'t change its score; it only tags it. Redraft leagues count now only (dashed border).':HZ==='now'?'This season only, every league scored like redraft: 45% points scored, 45% expected points from your lineup by your R³ values, 10% record.':H===2?'Average of the 1-year and 3-year outlooks. Redraft leagues left out.':`Rosters aged ${H} year${H>1?'s':''} ahead with the aging curves, picks included. Redraft leagues left out.`}</p>
   ${rows.map(card).join('')||'<p class="dim">No leagues loaded yet.</p>'}
   ${HZ==='main'?trophyCase(rows.map(x=>x.r)):''}`}
 function trophyCase(scores){const top=TIERS.slice(0,8);
@@ -2575,10 +2577,10 @@ document.addEventListener('click',e=>{const ml=e.target.closest('[data-mlink]');
 $('#refresh').onclick=()=>{S.error=null;S.log=[];LS.set('stats',null);loadAll(true)};
 // quick first paint from snapshot, then refresh live
 const sn=LS.get('snap',null),pc=LS.get('players',null),sc=LS.get('stats',null);
-if(sn&&pc){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;S.user=sn.user;S.players=pc.d;addExtras();S.stats=sc?.d||{};render()}
+if(sn&&pc){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;if(advWeek(S.week)!==S.week){S.week=advWeek(S.week);S._wkMoved=1}S.user=sn.user;S.players=pc.d;addExtras();S.stats=sc?.d||{};render()}
 loadAll();
 if(SY.id)syncPull();
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SY.id)syncPull()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SY.id)syncPull();if(document.visibilityState==='visible'&&S.week&&advWeek(S.week)!==S.week)loadAll(true)});
 setInterval(()=>{if(document.visibilityState==='visible'&&SY.id&&!SY.t)syncPull()},180000);
 window.__FHQ=S;S.fn={pTier,checkPulls,tierBadge,warPoll,warAnimate,warLeagues};
 if(/^https?:$/.test(location.protocol)){try{const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
