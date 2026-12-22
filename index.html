@@ -252,6 +252,31 @@ tr.tankrow td{background:rgba(255,90,95,.07)}
 .bm{border:1px solid #33413a;border-radius:10px;overflow:hidden;background:#141c18}.bm.mine{border-color:var(--acc);box-shadow:0 0 14px #ff8a2a33}
 .bt{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:13.5px}.bt+.bt{border-top:1px solid #26312c}.bt .bn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bt .bs{font-weight:700}.bt .bp{color:#9aa3a8;font-size:12px;min-width:34px;text-align:right}
 .bt.me .bn{color:var(--acc);font-weight:700}.bt.won .bn{font-weight:700}.bt.won .bp{color:#4ade80}.bt.lost{opacity:.5}.bpl{display:block;font-size:11px;color:#9aa3a8;padding:4px 10px 0}
+.rvbtn{margin-top:8px;background:linear-gradient(90deg,#ff8a2a,#ffd36e);color:#1a0d04;border:0;font-weight:800;border-radius:999px;padding:8px 16px;min-height:40px;box-shadow:0 0 18px #ff8a2a55}
+#rvx{position:fixed;inset:0;z-index:300;background:radial-gradient(circle at 50% 30%,#1f2a24,#050807 70%);display:grid;place-items:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.rvc{width:min(440px,100%);background:#101713;border:1px solid #2c3a33;border-radius:22px;padding:22px;text-align:center;box-shadow:0 30px 80px #000a;position:relative;animation:rvin .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes rvin{from{transform:translateY(30px) scale(.92);opacity:0}}
+.rvtop{display:flex;justify-content:space-between;align-items:center}.rvk{font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#9aa3a8}
+.rvlink{background:none;border:0;color:#9aa3a8;text-decoration:underline;min-height:32px}
+.rvname{margin:12px 0 2px;font:800 30px/1.05 'Barlow Condensed',sans-serif}.rvvs{margin:0 0 14px;color:#9aa3a8}
+.rvbox{position:relative;border-radius:16px;background:#0a100d;padding:18px 12px 16px;min-height:150px}
+.rvsc{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rvsc span{display:block;font-size:12px;color:#9aa3a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rvsc b{font:800 40px 'Barlow Condensed',sans-serif}
+.rvfog{position:absolute;inset:0;border-radius:16px;background:repeating-linear-gradient(135deg,#1b2621 0 10px,#16201b 10px 20px);display:grid;place-items:center;transition:opacity .5s,transform .5s}
+.rvfog::after{content:'?';font:800 64px 'Barlow Condensed',sans-serif;color:#ff8a2a;text-shadow:0 0 24px #ff8a2a88;animation:rvq 1.6s ease-in-out infinite}@keyframes rvq{50%{transform:scale(1.12)}}
+.rvc.open .rvfog{opacity:0;transform:scale(1.15);pointer-events:none}
+.rvres b{display:block;font:900 64px/1 'Barlow Condensed',sans-serif;margin-top:8px;animation:rvpop .6s cubic-bezier(.2,1.8,.4,1)}.rvres span{display:block;margin-top:4px;font-weight:600}
+@keyframes rvpop{from{transform:scale(.2);opacity:0}}
+.rvc.rvwin{border-color:#4ade80;box-shadow:0 0 60px #4ade8055,0 30px 80px #000a}.rvwin .rvres b{color:#ffd36e;text-shadow:0 0 30px #ffd36e99}
+.rvc.rvloss{border-color:#ef4444;animation:rvshake .5s}.rvloss .rvres b{color:#ef4444}.rvloss .rvbox{background:#1a0b0b}@keyframes rvshake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.cf{position:absolute;top:40%;width:8px;height:12px;border-radius:2px;animation:cf 1.4s cubic-bezier(.1,.7,.3,1) forwards;pointer-events:none}
+@keyframes cf{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+.rvslide{--p:0;position:relative;margin-top:18px;height:60px;border-radius:999px;background:linear-gradient(90deg,#ff8a2a calc(var(--p)*100%),#1b2621 0);border:1px solid #2c3a33;overflow:hidden}
+.rvc.open .rvslide{display:none}
+.rvhint{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;letter-spacing:.04em;background:linear-gradient(90deg,#cfd6d255,#fff,#cfd6d255);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:rvsh 2s linear infinite}@keyframes rvsh{to{background-position:-200% 0}}
+#rvknob{position:absolute;left:4px;top:4px;width:52px;height:52px;border-radius:50%;background:#ff8a2a;color:#1a0d04;font:900 28px/52px system-ui;font-style:normal;cursor:grab;touch-action:none;box-shadow:0 4px 14px #0008}
+.rvnext{margin-top:16px;width:100%;min-height:48px;font-weight:800}
+.rvsum .rvbig{display:block;font:900 84px/1 'Barlow Condensed',sans-serif;color:#ffd36e;margin:10px 0}.rvsum .pri{width:100%;min-height:48px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){.rvc,.rvres b,.rvc.rvloss,.cf,.rvhint,.rvfog::after{animation:none}}
 .gmeters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px 18px;margin:0 0 12px}.gmeters label{display:grid;gap:2px;font-size:13px;font-weight:600}.gmeters input{width:100%;accent-color:var(--acc);min-height:28px}.gml{display:flex;justify-content:space-between;font-size:11px;color:var(--dim,#9aa);font-weight:400}.gml i{font-style:normal}
 .wtag{align-self:center;font-size:11px;padding:2px 8px;border-radius:10px;border:1px dashed #ffffff40;color:var(--dim,#9aa)}.wtag.on{border:1px solid #6ec8ff;color:#6ec8ff;background:#6ec8ff18}
 .tugtop{margin-top:14px}.tugtop h3{margin:0 0 6px}
@@ -602,7 +627,7 @@ async function loadAll(force){
     status('Finding your Sleeper account…');
     S.state=await get(SL+'/state/nfl');
     const season=S.cfg.season||S.state.season;S.season=season;
-    S.week=S.state.season_type==='regular'||S.state.season_type==='post'?(S.state.display_week||S.state.week):S.state.week;S.week=advWeek(S.week);
+    S.week=S.state.season_type==='regular'||S.state.season_type==='post'?(S.state.display_week||S.state.week):S.state.week;S.week=advWeek(S.week);{const wo=LS.get('wkAdv',null);if(wo&&String(wo.season)===String(S.season)&&+wo.week>+S.week)S.week=+wo.week}
     const uname=S.cfg.username.trim().replace(/^@/,'').toLowerCase();
     let user=null;try{user=await get(SL+'/user/'+encodeURIComponent(uname))}catch(e){if(e.blocked)throw e}
     if(!user||!user.user_id)throw new Error('NOUSER');
@@ -1264,7 +1289,7 @@ function render(){nav();_prodCache={};_bench=null;try{migrateSeeds()}catch(e){}
   if(!S.cfg.username.trim()&&v!=='settings'){$('#app').innerHTML=askUser();bindAskUser();return}
   if(!S.players&&v!=='settings'){$('#app').innerHTML=h+(S.error?'':`<div class="msg">No data yet. Check your username in <a href="#settings">Settings</a> and hit Refresh data.</div>`);return}
   if(v==='home'&&rankDue())h+=`<div class="msg" style="border-color:var(--acc);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span><b>Time to update your rankings.</b> ${S.game.last?'Last session '+esc(S.game.last)+'.':'You haven\'t played yet.'} ${inSeason()?'In season, play a round every week.':'In the offseason, every month or so.'}</span><a href="#play" style="background:var(--acc);color:#1a0d04;padding:9px 14px;border-radius:8px;text-decoration:none;font-weight:600">Play R³</a></div>`;
-  if(v==='home')h+=home();else if(v==='leagues')h+=leaguesHub();else if(v==='roi')h+=roiView();else if(v==='root')h+=rootView();else if(v==='proj')h+=projView();else if(v.startsWith('league-'))h+=leagueView(v.slice(7));
+  if(v==='home')h+=(S.week&&!(playoffMode()&&warLeagues().length)?`<div class="row" style="justify-content:flex-end;margin:0 0 8px"><button class="rvbtn" id="rvstart">Games are over · go to week ${+S.week+1}</button></div>`:'')+home();else if(v==='leagues')h+=leaguesHub();else if(v==='roi')h+=roiView();else if(v==='root')h+=rootView();else if(v==='proj')h+=projView();else if(v.startsWith('league-'))h+=leagueView(v.slice(7));
   else if(v==='power')h+=powerAll();else if(v==='traderoom')h+=tradeGame();else if(v==='glance')h+=glanceView();else if(v==='playoffs')h+=playoffView();else if(v==='picks')h+=picksView();else if(v==='stocks')h+=exposureView()+'<div style="height:18px"></div>'+stocksView();else if(v==='play'||v==='rookies'){const r=v==='rookies';if(!!pg.rook!==r){pg.rook=r;gTrio=null}h+=playView()}else if(v==='market')h+=marketView();else if(v==='portfolio')h+=portfolioView();else if(v==='exposure')h+=exposureView();
   else if(v==='players')h+=playersView();else if(v==='board')h+=boardView();else if(v==='rank')h+=rankView();else if(v==='trade')h+=tradeView();else h+=settingsView();
   $('#app').innerHTML=h;bind[v.startsWith('league-')?'league':v==='rookies'?'play':v]?.();if(v==='stocks')bind.exposure?.();if(v==='leagues'){bind.glance?.();bind.portfolio?.()}try{if(S._pulls&&!document.querySelector('.unlock')){S._pulls=false;checkPulls()}if(!document.querySelector('.unlock'))checkUnlocks()}catch(e){}
@@ -1372,11 +1397,47 @@ function warMoney(W){let alive=0,adv=0,out=0,ev=0,pot=0;for(const l of W){const 
 function warTicker(W){const m=warMoney(W);if(!m.alive)return '';const t=(k,v,lab,c='')=>`<span class="tk ${c}"><b data-tk="${k}" data-v="${v}">$${fmt(v)}</b>${lab}</span>`;
   return `<div class="ticker"><span class="tklive"><i class="livedot"></i>Live money</span>${t('alive',m.alive,'buy-ins still alive')}${t('adv',m.adv,'expected to advance','up')}${t('out',m.out,'expected to go out','dn')}${t('ev',m.ev,'expected payout','gold')}${t('pot',m.pot,'in title money up for grabs')}</div>`}
 function warTickUpdate(){const W=warLeagues();const m=warMoney(W);document.querySelectorAll('[data-tk]').forEach(el=>{const k=el.dataset.tk,old=+el.dataset.v,nv=m[k];if(Math.round(old)!==Math.round(nv)){el.dataset.v=nv;const s=performance.now();const step=t=>{const q=Math.min(1,(t-s)/900);el.textContent='$'+fmt(old+(nv-old)*(1-Math.pow(1-q,3)));if(q<1)requestAnimationFrame(step)};requestAnimationFrame(step);el.parentNode.classList.remove('tkflash');void el.offsetWidth;el.parentNode.classList.add('tkflash')}})}
+/* ---------- "Games are over": go to next week, with a swipe-to-reveal for every playoff game ----------
+   Each card hides your result. Slide the bar to unlock it: the score counts up, then a win bursts gold and green
+   with who you play next round (or champion), and a loss cracks red. Outside the playoffs the button just moves on. */
+let RV=null;
+function nextFoe(L){const B=L.bracket||[];const me=L.myRid;const cur=S.week-(L.pws||S.week)+1;const mine=B.find(m=>m.r===cur&&(m.t1===me||m.t2===me));if(!mine)return null;
+  const nx=B.find(m=>(m.f1&&m.f1.w===mine.m)||(m.f2&&m.f2.w===mine.m));if(!nx)return {champ:true};const other=nx.f1&&nx.f1.w===mine.m?{t:nx.t2,f:nx.f2}:{t:nx.t1,f:nx.f1};
+  let rid=other.t;if(rid==null&&other.f&&other.f.w!=null){const om=B.find(m=>m.m===other.f.w);if(om){if(om.w!=null)rid=om.w;else{const a=L.mu?.find(x=>x.rid===om.t1),b=L.mu?.find(x=>x.rid===om.t2);if(a&&b)rid=a.pts>=b.pts?om.t1:om.t2}}}
+  return {name:L.teams.find(t=>t.rid===rid)?.name||'To be decided',final:nx.p===1}}
+function startReveal(){const W=playoffMode()?allLeagues().filter(l=>l.my&&!l.manual&&l.match&&(l.match.me+l.match.opp>0)&&!['eliminated','missed'].includes(l.pi?.st)):[];
+  if(!W.length){advanceWeek();return}
+  const items=W.map(l=>{const tank=isTank(l);const won=l.match.me>l.match.opp;return {l,won,good:tank?!won:won,tank,stake:+S.notes[l.id]?.buyin||0,foe:won&&!tank?nextFoe(l):null}}).sort((a,b)=>a.stake-b.stake);
+  RV={items,i:0};drawReveal()}
+function advanceWeek(){LS.set('wkAdv',{season:S.season,week:+S.week+1});RV=null;document.getElementById('rvx')?.remove();loadAll(true)}
+function drawReveal(){let el=document.getElementById('rvx');if(!el){el=document.createElement('div');el.id='rvx';document.body.appendChild(el)}
+  const n=RV.items.length;if(RV.i>=n){const w=RV.items.filter(x=>x.good).length;el.innerHTML=`<div class="rvc rvsum"><span class="rvk">Week ${S.week} is in the books</span><b class="rvbig">${w}-${n-w}</b><p>${w===n?'A clean sweep.':w?'Onward with the survivors.':'Tough week. On to the next one.'}</p><button class="pri" id="rvgo">Go to week ${+S.week+1}</button><button id="rvno" class="rvlink">Stay on this week</button></div>`;
+    el.querySelector('#rvgo').onclick=advanceWeek;el.querySelector('#rvno').onclick=()=>{RV=null;el.remove()};return}
+  const it=RV.items[RV.i],l=it.l,m=l.match;
+  el.innerHTML=`<div class="rvc" id="rvcard"><div class="rvtop"><span class="rvk">${RV.i+1} of ${n}${it.stake?` · $${fmt(it.stake)} on the line`:''}</span><button class="rvlink" id="rvskip">Skip all</button></div>
+   <h2 class="rvname">${esc(l.name)}${it.tank?' <span class="tanktag">Tank</span>':''}</h2><p class="rvvs">You vs ${esc(m.oppName)}</p>
+   <div class="rvbox"><div class="rvsc"><div><span>You</span><b id="rvme">?</b></div><div><span>${esc(m.oppName)}</span><b id="rvop">?</b></div></div><div class="rvres" id="rvres"></div><div class="rvfog"></div></div>
+   <div class="rvslide" id="rvslide"><span class="rvhint">slide to reveal ›››</span><i id="rvknob" role="slider" aria-label="Slide to reveal" tabindex="0">›</i></div></div>`;
+  el.querySelector('#rvskip').onclick=()=>{RV.i=n;drawReveal()};
+  const tr=el.querySelector('#rvslide'),kn=el.querySelector('#rvknob');let x0=null,max=0,pos=0;
+  const set=v=>{pos=Math.max(0,Math.min(max,v));kn.style.transform=`translateX(${pos}px)`;tr.style.setProperty('--p',max?pos/max:0)};
+  kn.onpointerdown=e=>{max=tr.clientWidth-kn.offsetWidth-8;x0=e.clientX-pos;kn.setPointerCapture(e.pointerId)};
+  kn.onpointermove=e=>{if(x0!=null)set(e.clientX-x0)};
+  kn.onpointerup=()=>{x0=null;if(pos>=max*.9){set(max);reveal()}else{kn.style.transition='transform .3s';set(0);setTimeout(()=>kn.style.transition='',300)}};
+  kn.onkeydown=e=>{if(e.key==='Enter'||e.key==='ArrowRight'){max=tr.clientWidth-kn.offsetWidth-8;set(max);reveal()}}}
+function reveal(){const it=RV.items[RV.i],m=it.l.match;const card=document.getElementById('rvcard');if(!card||card.classList.contains('open'))return;card.classList.add('open');
+  const me=card.querySelector('#rvme'),op=card.querySelector('#rvop');const t0=performance.now(),D=1400;
+  const done=()=>{card.classList.add(it.good?'rvwin':'rvloss');const R=card.querySelector('#rvres');
+    const sub=it.tank?(it.won?'You won, which hurts the tank':'Lost, right on plan'):it.won?(it.foe?(it.foe.champ?'Champion!':`Next${it.foe.final?' in the final':''}: ${esc(it.foe.name)}`):'Moving on'):'Season over here';
+    R.innerHTML=`<b>${it.good?(it.tank?'TANK WIN':'WIN'):'LOSS'}</b><span>${sub}</span>`;
+    if(it.good){const c=card.querySelector('.rvbox');for(let i=0;i<46;i++){const s=document.createElement('i');s.className='cf';s.style.cssText=`left:${50+(Math.random()-.5)*20}%;--x:${(Math.random()-.5)*560}px;--y:${-120-Math.random()*260}px;--r:${Math.random()*720}deg;background:${['#ffd36e','#4ade80','#ff8a2a','#fff'][i%4]};animation-delay:${Math.random()*.15}s`;c.appendChild(s)}}
+    const nb=document.createElement('button');nb.className='pri rvnext';nb.textContent=RV.i+1<RV.items.length?'Next game →':'See the week';nb.onclick=()=>{RV.i++;drawReveal()};card.appendChild(nb);nb.focus()};
+  const step=t=>{const k=Math.min(1,(t-t0)/D),e=1-Math.pow(1-k,3);me.textContent=fmt(m.me*e,1);op.textContent=fmt(m.opp*e,1);if(k<1)requestAnimationFrame(step);else done()};requestAnimationFrame(step)}
 function warRoom(){const W=warLeagues();if(!W.length)return '';const ex=W.reduce((a,l)=>a+(winOdds(l)?.p||0),0);const stake=W.reduce((a,l)=>a+(+S.notes[l.id]?.buyin||0),0);
   const od=W.map(l=>({l,o:winOdds(l)}));const fav=od.filter(x=>x.o&&x.o.p>=.5).length;const toss=od.filter(x=>x.o&&x.o.p>.35&&x.o.p<.65);
   const fixes=W.map(l=>({l,c:lineupCheck(l)})).filter(x=>x.c&&!x.c.ok&&!x.c.tank);const byes=allLeagues().filter(l=>l.my&&!isTank(l)&&l.pi?.st==='bye');
   const RL=rootLists(W);
-return `<section class="war"><div class="whead"><div><span class="wkick">Playoffs · Week ${S.week}</span><h2>War room</h2></div><div class="wsum"><b>${W.length}</b> battle${W.length>1?'s':''}${stake?` · <b>$${fmt(stake)}</b> on the line`:''}<br><span id="warupd" class="dim">Scores update every minute while games are on</span></div></div>
+return `<section class="war"><div class="whead"><div><span class="wkick">Playoffs · Week ${S.week}</span><h2>War room</h2></div><div class="wsum"><b>${W.length}</b> battle${W.length>1?'s':''}${stake?` · <b>$${fmt(stake)}</b> on the line`:''}<br><span id="warupd" class="dim">Scores update every minute while games are on</span><br><button class="rvbtn" id="rvstart">Games are over · reveal &amp; next week</button></div></div>
    ${warTicker(W)}
    <div class="wstrip"><span><b>${fav}-${W.length-fav}</b> projected</span><span><b>${fmt(ex,1)}</b> expected wins</span><span><b>${toss.length}</b> toss-up${toss.length===1?'':'s'}${toss.length?': '+toss.map(x=>esc(x.l.name)).join(', '):''}</span>${byes.length?`<span><b>${byes.length}</b> on a bye</span>`:''}${fixes.length?`<span class="warn"><b>${fixes.length}</b> lineup${fixes.length>1?'s':''} to fix ↓</span>`:'<span class="up">Lineups set ✓</span>'}</div>
    <div class="wgrid">${W.map(warCard).join('')}</div>
@@ -2573,11 +2634,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('#drawer').innerH
   if((view()==='play'||view()==='rookies')&&gTrio&&!e.target.closest('input,select,textarea')){if(['1','2','3'].includes(e.key))gPick(gTrio[+e.key-1]);else if(e.key.toLowerCase()==='s'){gNewTrio();render()}}});
 function gPick(id){if(!gTrio||!id)return;const i=gOrder.indexOf(id);if(i>=0){gOrder.splice(i,1);render();return}gOrder.push(id);if(gOrder.length===2){gOrder.push(gTrio.find(x=>!gOrder.includes(x)));gSubmit();return}render()}
 addEventListener('hashchange',()=>{scrollTo(0,0);render()});
-document.addEventListener('click',e=>{const ml=e.target.closest('[data-mlink]');if(ml&&(e.target.closest('a')===ml||!e.target.closest('a,button,input,select,[data-p]'))){e.preventDefault();lvTab='week';LS.set('lvt','week');location.hash='league-'+ml.dataset.mlink;return}const b=e.target.closest('[data-dwin]');if(!b)return;const id=b.dataset.id,k=b.dataset.dwin;if(S.win[id]===k)delete S.win[id];else S.win[id]=k;LS.set('win',S.win);b.parentElement.querySelectorAll('[data-dwin]').forEach(x=>x.classList.toggle('on',S.win[id]===x.dataset.dwin))});
+document.addEventListener('click',e=>{if(e.target.closest('#rvstart')){startReveal();return}const ml=e.target.closest('[data-mlink]');if(ml&&(e.target.closest('a')===ml||!e.target.closest('a,button,input,select,[data-p]'))){e.preventDefault();lvTab='week';LS.set('lvt','week');location.hash='league-'+ml.dataset.mlink;return}const b=e.target.closest('[data-dwin]');if(!b)return;const id=b.dataset.id,k=b.dataset.dwin;if(S.win[id]===k)delete S.win[id];else S.win[id]=k;LS.set('win',S.win);b.parentElement.querySelectorAll('[data-dwin]').forEach(x=>x.classList.toggle('on',S.win[id]===x.dataset.dwin))});
 $('#refresh').onclick=()=>{S.error=null;S.log=[];LS.set('stats',null);loadAll(true)};
 // quick first paint from snapshot, then refresh live
 const sn=LS.get('snap',null),pc=LS.get('players',null),sc=LS.get('stats',null);
-if(sn&&pc){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;if(advWeek(S.week)!==S.week){S.week=advWeek(S.week);S._wkMoved=1}S.user=sn.user;S.players=pc.d;addExtras();S.stats=sc?.d||{};render()}
+if(sn&&pc){S.leagues=sn.leagues;S.season=sn.season;S.week=sn.week;if(advWeek(S.week)!==S.week){S.week=advWeek(S.week);{const wo=LS.get('wkAdv',null);if(wo&&String(wo.season)===String(S.season)&&+wo.week>+S.week)S.week=+wo.week}S._wkMoved=1}S.user=sn.user;S.players=pc.d;addExtras();S.stats=sc?.d||{};render()}
 loadAll();
 if(SY.id)syncPull();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SY.id)syncPull();if(document.visibilityState==='visible'&&S.week&&advWeek(S.week)!==S.week)loadAll(true)});
